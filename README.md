@@ -21,7 +21,26 @@ this implements lives in
 [`scry_core`](https://github.com/joetjen/scry_core); the grammar
 fragment this exercises lives in
 [`scry_time_series`](https://github.com/joetjen/scry_time_series).
-Implementation has not started yet.
+
+`ScryCore.EngineBehaviour.fetch/2` never sees the query, so `LAST
+<duration>` is parsed into `query.variant.select_ep1a` but not
+consumed by this engine (or by `ScryCore.Executor`, by design) --
+every query still executes correctly, `LAST` present or absent, over
+the same static rows. See `ScryTestEngineTimeSeries`'s own moduledoc
+for the full reasoning.
+
+## Usage
+
+```elixir
+conn =
+  ScryTestEngineTimeSeries.Conn.new(%{
+    ["metrics"] => [%{"value" => 42}]
+  })
+
+{:ok, query} = ScryTimeSeries.parse(~s(SELECT metrics LAST 5m { value }))
+{:ok, rows} = ScryCore.Executor.run(query, ScryTestEngineTimeSeries, conn)
+# rows == [%{"value" => 42}]
+```
 
 ## Installation
 
