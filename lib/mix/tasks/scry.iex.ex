@@ -121,14 +121,28 @@ defmodule Mix.Tasks.Scry.Iex do
   end
 
   defp execute(query) do
-    case ScryTimeSeries.Executor.run(
-           query,
-           ScryTestEngineTimeSeries,
-           ScryTestEngineTimeSeries.Conn.seed()
-         ) do
-      {:ok, rows} -> IO.inspect(rows, pretty: true, limit: :infinity)
+    with {:ok, cursor} <-
+           ScryTimeSeries.Executor.run(
+             query,
+             ScryTestEngineTimeSeries,
+             ScryTestEngineTimeSeries.Conn.seed()
+           ),
+         {:ok, rows} <- materialize(cursor) do
+      IO.inspect(rows, pretty: true, limit: :infinity)
+    else
       {:error, reason} -> IO.puts(format_error(reason))
     end
+  end
+
+  # `ScryTimeSeries.Executor.run/5` returns a lazy `ScryCore.Cursor.t()`
+  # now -- this REPL always wants the full result set printed at once,
+  # and a lazily-raised `ScryCore.Executor.QueryError` needs to fold
+  # back into the same `{:error, reason}` shape the `with` above
+  # already handles.
+  defp materialize(cursor) do
+    {:ok, ScryCore.Cursor.to_list(cursor)}
+  rescue
+    e in ScryCore.Executor.QueryError -> {:error, e.reason}
   end
 
   # Same formatting `mix scry.query` uses -- a parse failure is one (or

@@ -18,9 +18,17 @@ defmodule ScryTestEngineTimeSeries.SeedTest do
     %{conn: Conn.seed()}
   end
 
+  # `ScryTimeSeries.Executor.run/5` returns a lazy `ScryCore.Cursor.t()`
+  # now, not `{:ok, [row()]}` -- drains it back to this suite's own
+  # long-established shape.
+  defp materialize({:ok, cursor}), do: {:ok, ScryCore.Cursor.to_list(cursor)}
+
   test "seed/0 is prefilled -- no data has to be supplied to get real rows back", %{conn: conn} do
     assert {:ok, query} = ScryTimeSeries.parse("SELECT cpu_usage { host }")
-    assert {:ok, rows} = ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn)
+
+    assert {:ok, rows} =
+             ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn) |> materialize()
+
     assert length(rows) == length(Seed.cpu_usage())
   end
 
@@ -28,7 +36,9 @@ defmodule ScryTestEngineTimeSeries.SeedTest do
     assert {:ok, query} =
              ScryTimeSeries.parse(~s(SELECT cpu_usage WHERE host = "web-1" { value }))
 
-    assert {:ok, rows} = ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn)
+    assert {:ok, rows} =
+             ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn) |> materialize()
+
     assert rows == [%{"value" => 45.2}, %{"value" => 52.1}, %{"value" => 48.7}]
   end
 
@@ -40,7 +50,8 @@ defmodule ScryTestEngineTimeSeries.SeedTest do
                "SELECT http_requests GROUP BY host { host, avg_ms: avg(duration_ms) }"
              )
 
-    assert {:ok, rows} = ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn)
+    assert {:ok, rows} =
+             ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn) |> materialize()
 
     by_host = Map.new(rows, fn %{"host" => host, "avg_ms" => avg} -> {host, avg} end)
 
@@ -62,9 +73,11 @@ defmodule ScryTestEngineTimeSeries.SeedTest do
 
     assert {:ok, [%{"region" => cpu_region} | _]} =
              ScryTimeSeries.Executor.run(cpu_query, ScryTestEngineTimeSeries, conn)
+             |> materialize()
 
     assert {:ok, [%{"region" => http_region} | _]} =
              ScryTimeSeries.Executor.run(http_query, ScryTestEngineTimeSeries, conn)
+             |> materialize()
 
     assert cpu_region == http_region
   end
@@ -80,6 +93,7 @@ defmodule ScryTestEngineTimeSeries.SeedTest do
 
     assert {:ok, rows} =
              ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn, %{}, now)
+             |> materialize()
 
     # Only each host's own 00:10:00Z sample falls within the trailing
     # 5 minutes of 00:12:00Z -- the 00:00:00Z/00:05:00Z ones don't.

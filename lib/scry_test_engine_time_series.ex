@@ -28,7 +28,11 @@ defmodule ScryTestEngineTimeSeries do
       })
 
       {:ok, query} = ScryTimeSeries.parse(~s(SELECT metrics LAST 5m OF timestamp { value }))
-      ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn, %{}, ~U[2026-01-01 00:02:00Z])
+
+      {:ok, cursor} =
+        ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn, %{}, ~U[2026-01-01 00:02:00Z])
+
+      rows = ScryCore.Cursor.to_list(cursor)
   """
 
   @behaviour ScryCore.EngineBehaviour

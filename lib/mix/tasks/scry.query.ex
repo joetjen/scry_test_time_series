@@ -45,16 +45,27 @@ defmodule Mix.Tasks.Scry.Query do
 
     with {:ok, source} <- fetch_query_source(switches, args),
          {:ok, query} <- ScryTimeSeries.parse(source),
-         {:ok, rows} <-
+         {:ok, cursor} <-
            ScryTimeSeries.Executor.run(
              query,
              ScryTestEngineTimeSeries,
              ScryTestEngineTimeSeries.Conn.seed()
-           ) do
+           ),
+         {:ok, rows} <- materialize(cursor) do
       IO.inspect(rows, pretty: true, limit: :infinity)
     else
       {:error, reason} -> Mix.raise("scry.query failed: #{format_error(reason)}")
     end
+  end
+
+  # `ScryTimeSeries.Executor.run/5` returns a lazy `ScryCore.Cursor.t()`
+  # now -- this task always wants the full result set, and a lazily-
+  # raised `ScryCore.Executor.QueryError` needs to fold back into the
+  # same `{:error, reason}` shape for one shared error-formatting path.
+  defp materialize(cursor) do
+    {:ok, ScryCore.Cursor.to_list(cursor)}
+  rescue
+    e in ScryCore.Executor.QueryError -> {:error, e.reason}
   end
 
   defp fetch_query_source(switches, args) do

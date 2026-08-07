@@ -16,10 +16,18 @@ defmodule ScryTestEngineTimeSeriesTest do
     %{conn: conn}
   end
 
+  # `ScryTimeSeries.Executor.run/5`/`ScryCore.Executor.run/4` return a
+  # lazy `ScryCore.Cursor.t()` now, not `{:ok, [row()]}` -- drains it
+  # back to this suite's own long-established shape.
+  defp materialize({:ok, cursor}), do: {:ok, ScryCore.Cursor.to_list(cursor)}
+  defp materialize({:error, _} = err), do: err
+
   test "a full pipeline run through scry_time_series's own merged grammar: query text -> parse -> execute -> real static rows",
        %{conn: conn} do
     assert {:ok, query} = ScryTimeSeries.parse(~s(SELECT metrics { value }))
-    assert {:ok, rows} = ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn)
+
+    assert {:ok, rows} =
+             ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn) |> materialize()
 
     assert Enum.sort(rows) == Enum.sort([%{"value" => 10}, %{"value" => 30}, %{"value" => 5}])
   end
@@ -30,6 +38,7 @@ defmodule ScryTestEngineTimeSeriesTest do
 
     assert {:ok, rows} =
              ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn, %{}, @now)
+             |> materialize()
 
     assert Enum.sort(rows) == Enum.sort([%{"value" => 10}, %{"value" => 5}])
   end
@@ -42,6 +51,7 @@ defmodule ScryTestEngineTimeSeriesTest do
 
     assert {:ok, rows} =
              ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn, %{}, @now)
+             |> materialize()
 
     assert rows == [%{"value" => 10}]
   end
@@ -54,6 +64,7 @@ defmodule ScryTestEngineTimeSeriesTest do
 
     assert {:ok, rows} =
              ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn, %{}, @now)
+             |> materialize()
 
     assert Enum.sort(rows) ==
              Enum.sort([
@@ -67,9 +78,11 @@ defmodule ScryTestEngineTimeSeriesTest do
     assert {:ok, query} = ScryTimeSeries.parse(~s(SELECT metrics { value }))
 
     assert {:ok, via_ts_executor} =
-             ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn)
+             ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn) |> materialize()
 
-    assert {:ok, via_core_executor} = ScryCore.Executor.run(query, ScryTestEngineTimeSeries, conn)
+    assert {:ok, via_core_executor} =
+             ScryCore.Executor.run(query, ScryTestEngineTimeSeries, conn) |> materialize()
+
     assert via_ts_executor == via_core_executor
   end
 
@@ -78,6 +91,6 @@ defmodule ScryTestEngineTimeSeriesTest do
              ScryTimeSeries.parse(~s(SELECT nonexistent LAST 5m OF timestamp { value }))
 
     assert {:error, {:no_such_source, ["nonexistent"]}} =
-             ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn)
+             ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn) |> materialize()
   end
 end

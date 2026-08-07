@@ -42,9 +42,17 @@ conn =
   })
 
 {:ok, query} = ScryTimeSeries.parse(~s(SELECT metrics LAST 5m OF timestamp { value }))
-{:ok, rows} = ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn, %{}, ~U[2026-01-01 00:02:00Z])
+
+{:ok, cursor} =
+  ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn, %{}, ~U[2026-01-01 00:02:00Z])
+
+rows = ScryCore.Cursor.to_list(cursor)
 # rows == [%{"value" => 42}]
 ```
+
+`ScryTimeSeries.Executor.run/5` returns a lazy `ScryCore.Cursor.t()`
+now, not a materialized list -- see `scry_core`'s own `ScryCore.Cursor`
+moduledoc for the full pull-based API.
 
 ### Prefilled seed data
 
@@ -61,7 +69,8 @@ conn = ScryTestEngineTimeSeries.Conn.seed()
 {:ok, query} =
   ScryTimeSeries.parse("SELECT http_requests GROUP BY host { host, avg_ms: avg(duration_ms) }")
 
-{:ok, rows} = ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn)
+{:ok, cursor} = ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn)
+rows = ScryCore.Cursor.to_list(cursor)
 ```
 
 ### `mix scry.query` -- try a query from the command line
