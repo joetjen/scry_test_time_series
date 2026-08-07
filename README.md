@@ -60,6 +60,20 @@ conn = ScryTestEngineTimeSeries.Conn.seed()
 {:ok, rows} = ScryCore.Executor.run(query, ScryTestEngineTimeSeries, conn)
 ```
 
+### `mix scry.query` -- try a query from the command line
+
+Runs a query against `Conn.seed/0`'s own dataset (through
+`ScryTimeSeries.parse/1`, the merged grammar -- `LAST <duration>`
+parses too) and prints the resulting rows, without writing any Elixir
+code first:
+
+```console
+$ mix scry.query 'SELECT cpu_usage WHERE host = "web-1" { value }'
+$ mix scry.query --file path/to/query.scry
+```
+
+`mix help scry.query` has the full usage.
+
 ## Installation
 
 ```elixir
