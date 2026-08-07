@@ -4,7 +4,10 @@ defmodule ScryTestEngineTimeSeries.SeedTest do
   dataset (`ScryTestEngineTimeSeries.Seed`) is real, queryable data,
   not just present-but-inert fixture rows. Two metric sources sharing
   a real `host`/`region` dimension, so `GROUP BY host`/an aggregate
-  actually has more than one distinct group to produce.
+  actually has more than one distinct group to produce. Runs through
+  `ScryTimeSeries.Executor.run/5` (not `ScryCore.Executor.run/4`
+  directly) throughout -- the intended entry point now that `LAST`
+  actually executes.
   """
 
   use ExUnit.Case, async: true
@@ -17,7 +20,7 @@ defmodule ScryTestEngineTimeSeries.SeedTest do
 
   test "seed/0 is prefilled -- no data has to be supplied to get real rows back", %{conn: conn} do
     assert {:ok, query} = ScryTimeSeries.parse("SELECT cpu_usage { host }")
-    assert {:ok, rows} = ScryCore.Executor.run(query, ScryTestEngineTimeSeries, conn)
+    assert {:ok, rows} = ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn)
     assert length(rows) == length(Seed.cpu_usage())
   end
 
@@ -25,7 +28,7 @@ defmodule ScryTestEngineTimeSeries.SeedTest do
     assert {:ok, query} =
              ScryTimeSeries.parse(~s(SELECT cpu_usage WHERE host = "web-1" { value }))
 
-    assert {:ok, rows} = ScryCore.Executor.run(query, ScryTestEngineTimeSeries, conn)
+    assert {:ok, rows} = ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn)
     assert rows == [%{"value" => 45.2}, %{"value" => 52.1}, %{"value" => 48.7}]
   end
 
@@ -37,7 +40,7 @@ defmodule ScryTestEngineTimeSeries.SeedTest do
                "SELECT http_requests GROUP BY host { host, avg_ms: avg(duration_ms) }"
              )
 
-    assert {:ok, rows} = ScryCore.Executor.run(query, ScryTestEngineTimeSeries, conn)
+    assert {:ok, rows} = ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn)
 
     by_host = Map.new(rows, fn %{"host" => host, "avg_ms" => avg} -> {host, avg} end)
 
@@ -58,28 +61,34 @@ defmodule ScryTestEngineTimeSeries.SeedTest do
              ScryTimeSeries.parse(~s(SELECT http_requests WHERE host = "db-1" { region }))
 
     assert {:ok, [%{"region" => cpu_region} | _]} =
-             ScryCore.Executor.run(cpu_query, ScryTestEngineTimeSeries, conn)
+             ScryTimeSeries.Executor.run(cpu_query, ScryTestEngineTimeSeries, conn)
 
     assert {:ok, [%{"region" => http_region} | _]} =
-             ScryCore.Executor.run(http_query, ScryTestEngineTimeSeries, conn)
+             ScryTimeSeries.Executor.run(http_query, ScryTestEngineTimeSeries, conn)
 
     assert cpu_region == http_region
   end
 
-  test "LAST <duration> parses through the merged grammar against the seed data's own source",
+  test "LAST <duration> OF <field> actually filters the seed data's own source, not just parses",
        %{conn: conn} do
-    assert {:ok, query} = ScryTimeSeries.parse("SELECT cpu_usage LAST 5m { host, value }")
-    assert query.variant == %{select_ep1a: {:last, 300}}
+    now = ~U[2026-01-01 00:12:00Z]
 
-    # LAST isn't executed yet (see scry_time_series's own README/CHANGELOG) --
-    # present or absent, the same rows come back.
-    assert {:ok, with_last} = ScryCore.Executor.run(query, ScryTestEngineTimeSeries, conn)
-    assert {:ok, without_last_query} = ScryTimeSeries.parse("SELECT cpu_usage { host, value }")
+    assert {:ok, query} =
+             ScryTimeSeries.parse("SELECT cpu_usage LAST 5m OF timestamp { host, value }")
 
-    assert {:ok, without_last} =
-             ScryCore.Executor.run(without_last_query, ScryTestEngineTimeSeries, conn)
+    assert query.variant == %{select_ep1a: {:last, {:duration, 300}, "timestamp"}}
 
-    assert with_last == without_last
+    assert {:ok, rows} =
+             ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn, %{}, now)
+
+    # Only each host's own 00:10:00Z sample falls within the trailing
+    # 5 minutes of 00:12:00Z -- the 00:00:00Z/00:05:00Z ones don't.
+    assert Enum.sort(rows) ==
+             Enum.sort([
+               %{"host" => "web-1", "value" => 48.7},
+               %{"host" => "web-2", "value" => 55.6},
+               %{"host" => "db-1", "value" => 75.9}
+             ])
   end
 
   test "new/1 is unaffected -- still empty by default, custom data still works exactly as before" do

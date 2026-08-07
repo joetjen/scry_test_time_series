@@ -6,10 +6,15 @@ defmodule Mix.Tasks.Scry.Iex do
   `ScryTestEngineTimeSeries.Conn.seed/0`'s own prefilled dataset
   (`cpu_usage`/`http_requests`) -- no need to write out a full `mix
   scry.query "..."` invocation per query, or a `.exs` script. Parses
-  through `ScryTimeSeries.parse/1` (the merged core+time-series
-  grammar), same as `mix scry.query` -- so `LAST <duration>` parses
-  too, even though nothing executes it yet (see this package's own
-  README/CHANGELOG).
+  through `ScryTimeSeries.parse/1` and executes through `ScryTimeSeries
+  .Executor.run/5` (the merged core+time-series grammar, plus real
+  execution), same as `mix scry.query` -- so `LAST <duration> OF
+  <field>` / `LAST <from> TO <to> OF <field>` both parse *and* actually
+  filter rows. The duration form's own trailing window is computed
+  against the real current time; the seed data's own timestamps are
+  fixed to `2026-01-01`, so it'll come back empty unless the system
+  clock happens to be nearby that date -- the range form isn't affected
+  by this at all (`mix help scry.query` has a worked example).
 
       $ mix scry.iex
       scry> SELECT cpu_usage
@@ -116,7 +121,7 @@ defmodule Mix.Tasks.Scry.Iex do
   end
 
   defp execute(query) do
-    case ScryCore.Executor.run(
+    case ScryTimeSeries.Executor.run(
            query,
            ScryTestEngineTimeSeries,
            ScryTestEngineTimeSeries.Conn.seed()

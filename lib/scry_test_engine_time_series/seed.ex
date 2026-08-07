@@ -17,9 +17,19 @@ defmodule ScryTestEngineTimeSeries.Seed do
   large enough that `WHERE`/`GROUP BY` filtering actually filters
   something.
 
-  Timestamps are plain ISO 8601 strings (`DATE`'s own lexical shape,
-  lang_spec.md §4) five minutes apart, not real "current" times --
-  this is static fixture data, not a live feed.
+  Timestamps are real `DateTime.t()` values (`~U[...]` sigils), five
+  minutes apart, not real "current" times -- this is static fixture
+  data, not a live feed. **Real values, not raw ISO 8601 strings, on
+  purpose:** `ScryTimeSeries.Executor`'s own `LAST <duration> OF
+  <field>` / `LAST <from> TO <to> OF <field>` (lang_spec.md §8.2)
+  compares a row's own timestamp field against a real `DateTime.t()`
+  threshold it generates -- a raw, unparsed string there would silently
+  make `LAST` filter *nothing* rather than the rows it should
+  (`ScryTimeSeries.Executor`'s own moduledoc has the full mechanics;
+  confirmed empirically there, not assumed). A real backend's own
+  driver would already hand back a typed value for a genuinely
+  timestamp-typed column -- this fixture matches that, the same way any
+  other properly-typed source's row data would.
   """
 
   alias ScryCore.EngineBehaviour
@@ -28,55 +38,55 @@ defmodule ScryTestEngineTimeSeries.Seed do
     %{
       "host" => "web-1",
       "region" => "us-east",
-      "timestamp" => "2026-01-01T00:00:00Z",
+      "timestamp" => ~U[2026-01-01 00:00:00Z],
       "value" => 45.2
     },
     %{
       "host" => "web-1",
       "region" => "us-east",
-      "timestamp" => "2026-01-01T00:05:00Z",
+      "timestamp" => ~U[2026-01-01 00:05:00Z],
       "value" => 52.1
     },
     %{
       "host" => "web-1",
       "region" => "us-east",
-      "timestamp" => "2026-01-01T00:10:00Z",
+      "timestamp" => ~U[2026-01-01 00:10:00Z],
       "value" => 48.7
     },
     %{
       "host" => "web-2",
       "region" => "us-east",
-      "timestamp" => "2026-01-01T00:00:00Z",
+      "timestamp" => ~U[2026-01-01 00:00:00Z],
       "value" => 38.9
     },
     %{
       "host" => "web-2",
       "region" => "us-east",
-      "timestamp" => "2026-01-01T00:05:00Z",
+      "timestamp" => ~U[2026-01-01 00:05:00Z],
       "value" => 41.3
     },
     %{
       "host" => "web-2",
       "region" => "us-east",
-      "timestamp" => "2026-01-01T00:10:00Z",
+      "timestamp" => ~U[2026-01-01 00:10:00Z],
       "value" => 55.6
     },
     %{
       "host" => "db-1",
       "region" => "us-west",
-      "timestamp" => "2026-01-01T00:00:00Z",
+      "timestamp" => ~U[2026-01-01 00:00:00Z],
       "value" => 72.1
     },
     %{
       "host" => "db-1",
       "region" => "us-west",
-      "timestamp" => "2026-01-01T00:05:00Z",
+      "timestamp" => ~U[2026-01-01 00:05:00Z],
       "value" => 68.4
     },
     %{
       "host" => "db-1",
       "region" => "us-west",
-      "timestamp" => "2026-01-01T00:10:00Z",
+      "timestamp" => ~U[2026-01-01 00:10:00Z],
       "value" => 75.9
     }
   ]
@@ -85,63 +95,63 @@ defmodule ScryTestEngineTimeSeries.Seed do
     %{
       "host" => "web-1",
       "region" => "us-east",
-      "timestamp" => "2026-01-01T00:00:00Z",
+      "timestamp" => ~U[2026-01-01 00:00:00Z],
       "status_code" => 200,
       "duration_ms" => 45
     },
     %{
       "host" => "web-1",
       "region" => "us-east",
-      "timestamp" => "2026-01-01T00:05:00Z",
+      "timestamp" => ~U[2026-01-01 00:05:00Z],
       "status_code" => 200,
       "duration_ms" => 52
     },
     %{
       "host" => "web-1",
       "region" => "us-east",
-      "timestamp" => "2026-01-01T00:10:00Z",
+      "timestamp" => ~U[2026-01-01 00:10:00Z],
       "status_code" => 500,
       "duration_ms" => 1200
     },
     %{
       "host" => "web-2",
       "region" => "us-east",
-      "timestamp" => "2026-01-01T00:00:00Z",
+      "timestamp" => ~U[2026-01-01 00:00:00Z],
       "status_code" => 200,
       "duration_ms" => 38
     },
     %{
       "host" => "web-2",
       "region" => "us-east",
-      "timestamp" => "2026-01-01T00:05:00Z",
+      "timestamp" => ~U[2026-01-01 00:05:00Z],
       "status_code" => 404,
       "duration_ms" => 12
     },
     %{
       "host" => "web-2",
       "region" => "us-east",
-      "timestamp" => "2026-01-01T00:10:00Z",
+      "timestamp" => ~U[2026-01-01 00:10:00Z],
       "status_code" => 200,
       "duration_ms" => 41
     },
     %{
       "host" => "db-1",
       "region" => "us-west",
-      "timestamp" => "2026-01-01T00:00:00Z",
+      "timestamp" => ~U[2026-01-01 00:00:00Z],
       "status_code" => 200,
       "duration_ms" => 9
     },
     %{
       "host" => "db-1",
       "region" => "us-west",
-      "timestamp" => "2026-01-01T00:05:00Z",
+      "timestamp" => ~U[2026-01-01 00:05:00Z],
       "status_code" => 200,
       "duration_ms" => 11
     },
     %{
       "host" => "db-1",
       "region" => "us-west",
-      "timestamp" => "2026-01-01T00:10:00Z",
+      "timestamp" => ~U[2026-01-01 00:10:00Z],
       "status_code" => 200,
       "duration_ms" => 8
     }

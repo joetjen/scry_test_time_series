@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `LAST` now actually filters rows through this package, following `scry_time_series`'s own breaking grammar/execution change: `LAST <duration>` becomes `LAST <duration> OF <field>` (mandatory), plus a new `LAST <from> TO <to> OF <field>` range form, and both are real now -- `ScryTimeSeries.Executor.run/5` (not `ScryCore.Executor.run/4` directly) lowers `LAST` into an ordinary predicate before this engine's own `fetch/2` is ever called, the same way any real adapter's own `fetch/2` would never need to know `LAST` exists. `mix scry.query`/`mix scry.iex` both switch to `ScryTimeSeries.Executor.run/5`. `ScryTestEngineTimeSeries.Seed`'s own `timestamp` field changes from a raw ISO 8601 string to a real `DateTime.t()` (`~U[...]` sigil) -- a real, found-not-invented requirement: `LAST`'s own generated threshold is a real `DateTime`, and comparing it against a raw string silently makes `LAST` filter *nothing* rather than the rows it should (confirmed empirically in `scry_time_series`'s own test suite; `ScryTimeSeries.Executor`'s moduledoc has the full mechanics). All tests, README examples, and mix task docs updated to the new syntax and to assert real filtering instead of "parsed but ignored."
+
 ### Fixed
 
 - `mix.lock`: `ichor` no longer resolves into this package's own dependency tree at all (regenerated after `scry_core`/`scry_time_series` moved `ichor` back to `only: [:dev, :test], runtime: false` for real -- confirmed via a from-scratch `rm -rf _build deps && mix deps.get`). This package never called anything `ichor`-specific itself; it only ever needed both packages' own compiled types, which no longer pull `ichor` in as a side effect.

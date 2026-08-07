@@ -4,7 +4,7 @@ A static, in-memory implementation of
 [`scry_core`](https://github.com/joetjen/scry_core)'s
 `ScryCore.EngineBehaviour` — for testing the composition/execution
 pipeline (grammar → `ScryTimeSeries.Actions` → `%ScryCore.Query{}` →
-`ScryCore.Executor`) end to end, through
+`ScryTimeSeries.Executor`/`ScryCore.Executor`) end to end, through
 [`scry_time_series`](https://github.com/joetjen/scry_time_series)'s
 own merged grammar, without any real external data source. Not for
 production use.
@@ -22,23 +22,27 @@ this implements lives in
 fragment this exercises lives in
 [`scry_time_series`](https://github.com/joetjen/scry_time_series).
 
-`ScryCore.EngineBehaviour.fetch/2` never sees the query, so `LAST
-<duration>` is parsed into `query.variant.select_ep1a` but not
-consumed by this engine (or by `ScryCore.Executor`, by design) --
-every query still executes correctly, `LAST` present or absent, over
-the same static rows. See `ScryTestEngineTimeSeries`'s own moduledoc
-for the full reasoning.
+`ScryCore.EngineBehaviour.fetch/2` never sees `LAST` at all -- it's
+`ScryTimeSeries.Executor.run/5` (not `ScryCore.Executor.run/4` used
+directly) that lowers `LAST` into an ordinary predicate before this
+engine's own `fetch/2` is ever called, so `LAST` genuinely filters
+rows through this engine, the same way it would through any real
+adapter's own `fetch/2`. See `ScryTimeSeries.Executor`'s own moduledoc
+for the full mechanics -- including a real data-typing requirement
+(a source's own timestamp field needs to already be a real
+`DateTime`/`NaiveDateTime`, not a raw string) that this package's own
+`Seed` module now follows.
 
 ## Usage
 
 ```elixir
 conn =
   ScryTestEngineTimeSeries.Conn.new(%{
-    ["metrics"] => [%{"value" => 42}]
+    ["metrics"] => [%{"value" => 42, "timestamp" => ~U[2026-01-01 00:00:00Z]}]
   })
 
-{:ok, query} = ScryTimeSeries.parse(~s(SELECT metrics LAST 5m { value }))
-{:ok, rows} = ScryCore.Executor.run(query, ScryTestEngineTimeSeries, conn)
+{:ok, query} = ScryTimeSeries.parse(~s(SELECT metrics LAST 5m OF timestamp { value }))
+{:ok, rows} = ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn, %{}, ~U[2026-01-01 00:02:00Z])
 # rows == [%{"value" => 42}]
 ```
 
@@ -57,15 +61,15 @@ conn = ScryTestEngineTimeSeries.Conn.seed()
 {:ok, query} =
   ScryTimeSeries.parse("SELECT http_requests GROUP BY host { host, avg_ms: avg(duration_ms) }")
 
-{:ok, rows} = ScryCore.Executor.run(query, ScryTestEngineTimeSeries, conn)
+{:ok, rows} = ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn)
 ```
 
 ### `mix scry.query` -- try a query from the command line
 
 Runs a query against `Conn.seed/0`'s own dataset (through
-`ScryTimeSeries.parse/1`, the merged grammar -- `LAST <duration>`
-parses too) and prints the resulting rows, without writing any Elixir
-code first:
+`ScryTimeSeries.parse/1`/`ScryTimeSeries.Executor.run/5`, the merged
+grammar -- `LAST` parses *and* actually filters rows) and prints the
+resulting rows, without writing any Elixir code first:
 
 ```console
 $ mix scry.query 'SELECT cpu_usage WHERE host = "web-1" { value }'

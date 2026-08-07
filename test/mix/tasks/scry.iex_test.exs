@@ -5,8 +5,10 @@ defmodule Mix.Tasks.Scry.IexTest do
   a stuck (never-going-to-parse) query through and shows the real
   error instead of hanging forever, the prompt returns to normal
   afterward for the next query, it parses through `ScryTimeSeries.
-  parse/1` (the merged grammar, `LAST <duration>` included), not plain
-  `ScryCore.parse/1`, and the `iex -S mix scry.iex` startup hint shows
+  parse/1` and executes through `ScryTimeSeries.Executor.run/5` (the
+  merged grammar, `LAST` actually filtering rows included), not plain
+  `ScryCore.parse/1`/`ScryCore.Executor.run/4`, and the `iex -S mix
+  scry.iex` startup hint shows
   under plain `mix test` (no real `iex` session here either). `ExUnit.
   CaptureIO.capture_io/2`'s own `input` argument feeds simulated stdin
   -- `IO.gets/1` sees it exactly as if it were typed, `:eof` once it's
@@ -59,13 +61,18 @@ defmodule Mix.Tasks.Scry.IexTest do
     assert output =~ "web-1"
   end
 
-  test "LAST <duration> parses through the merged grammar (ScryTimeSeries.parse/1)" do
-    output =
-      capture_io("SELECT cpu_usage LAST 5m { host, value }\n", fn ->
-        Mix.Tasks.Scry.Iex.run([])
-      end)
+  test "LAST <from> TO <to> OF <field> actually filters rows, not just parses" do
+    query =
+      ~s(SELECT cpu_usage LAST 2026-01-01T00:00:00Z TO 2026-01-01T00:00:00Z OF timestamp WHERE host = "web-1" { host, value }\n)
 
-    assert output =~ "web-1"
+    output = capture_io(query, fn -> Mix.Tasks.Scry.Iex.run([]) end)
+
+    # Only the exact 00:00:00Z sample falls in a range whose own `to`
+    # is that same instant -- proves LAST really filtered (00:05:00Z/
+    # 00:10:00Z would otherwise also come back).
+    assert output =~ "45.2"
+    refute output =~ "52.1"
+    refute output =~ "48.7"
   end
 
   test "EOF on stdin (Ctrl+D) exits cleanly, no crash" do

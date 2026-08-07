@@ -6,13 +6,20 @@ defmodule Mix.Tasks.Scry.Query do
   prefilled dataset (`cpu_usage`/`http_requests`) and prints the
   resulting rows -- for trying the query language out, or spot-
   checking a specific query's own behavior, without writing any Elixir
-  code first. Parses through `ScryTimeSeries.parse/1` (the merged
-  core+time-series grammar), not `ScryCore.parse/1` -- so `LAST
-  <duration>` parses too, same as it would through this package's own
-  `fetch/2`, even though nothing executes it yet (see this package's
-  own README/CHANGELOG).
+  code first. Parses through `ScryTimeSeries.parse/1` and executes
+  through `ScryTimeSeries.Executor.run/5` (not `ScryCore.parse/1`/
+  `ScryCore.Executor.run/4` directly) -- so `LAST <duration> OF <field>`
+  / `LAST <from> TO <to> OF <field>` both parse *and* actually filter
+  rows, the same as they would through this package's own `fetch/2`.
+  The duration form's own trailing window is computed against the real
+  current time (`DateTime.utc_now()`, `run/5`'s own default) -- the
+  seed data's own timestamps are fixed to `2026-01-01`, so a duration
+  query run here will come back empty unless the system clock happens
+  to be nearby that date; the range form (an absolute `LAST <from> TO
+  <to> OF <field>`) isn't affected by this at all.
 
       $ mix scry.query "SELECT cpu_usage WHERE host = \\"web-1\\" { value }"
+      $ mix scry.query "SELECT cpu_usage LAST 2026-01-01T00:00:00Z TO 2026-01-01T00:10:00Z OF timestamp { value }"
       $ mix scry.query --file path/to/query.scry
 
   Exactly one of a query-text argument or `--file` is required; giving
@@ -24,8 +31,8 @@ defmodule Mix.Tasks.Scry.Query do
 
   Always runs against `Conn.seed/0` -- there's no flag for supplying
   different data here; write a short `.exs` script (`Conn.new/1` +
-  `ScryCore.Executor.run/3`, this package's own `README.md` has the
-  shape) for anything needing a different dataset.
+  `ScryTimeSeries.Executor.run/5`, this package's own `README.md` has
+  the shape) for anything needing a different dataset.
   """
 
   use Mix.Task
@@ -39,7 +46,7 @@ defmodule Mix.Tasks.Scry.Query do
     with {:ok, source} <- fetch_query_source(switches, args),
          {:ok, query} <- ScryTimeSeries.parse(source),
          {:ok, rows} <-
-           ScryCore.Executor.run(
+           ScryTimeSeries.Executor.run(
              query,
              ScryTestEngineTimeSeries,
              ScryTestEngineTimeSeries.Conn.seed()
