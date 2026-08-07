@@ -1,4 +1,4 @@
-defmodule ScryTestEngineTimeSeries.MixProject do
+defmodule Scry.Test.TimeSeries.MixProject do
   use Mix.Project
 
   @version "0.1.0"
@@ -13,14 +13,14 @@ defmodule ScryTestEngineTimeSeries.MixProject do
 
   def project do
     [
-      app: :scry_test_engine_time_series,
+      app: :scry_test_time_series,
       version: @version,
       elixir: "~> 1.19",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
       description: description(),
       package: package(),
-      name: "ScryTestEngineTimeSeries",
+      name: "Scry.Test.TimeSeries",
       docs: docs(),
       aliases: aliases(),
       test_coverage: [tool: ExCoveralls],
@@ -52,16 +52,23 @@ defmodule ScryTestEngineTimeSeries.MixProject do
       # === SCRY CORE / SCRY TIME SERIES ===
       # Local path dependencies, not Hex version constraints, since
       # neither is published to Hex yet. Both are real dependencies, not
-      # test-only: this package implements ScryCore.EngineBehaviour and
-      # drives ScryCore.Executor.run/3 directly (scry_core), and parses
-      # query text through the merged core+time-series grammar via
-      # ScryTimeSeries.parse/1 (scry_time_series) -- mirroring
-      # scry_test_engine_core's own shape, one dependency per package
-      # whose real (non-test-only) types/functions this package uses at
-      # compile time. Switch both to `~> x.y` Hex requirements once
-      # published (impl_spec.md's own dependency-versions convention).
+      # test-only: this package parses query text through the merged
+      # core+time-series grammar via Scry.TimeSeries.parse/1 and drives
+      # Scry.TimeSeries.Executor.run/5 directly. Switch both to `~> x.y`
+      # Hex requirements once published (impl_spec.md's own
+      # dependency-versions convention).
       {:scry_core, path: "../scry_core"},
       {:scry_time_series, path: "../scry_time_series"},
+
+      # === BACKEND ENGINES ===
+      # Same reasoning as scry_test_core's own identical trio -- none
+      # published to Hex yet either. Scry.Test.TimeSeries.Conn exposes
+      # one constructor per engine (in_memory/1, ets/1, sqlite/1),
+      # sharing the same seed dataset, mirroring scry_test_core's own
+      # shape for a real kind instead of core's degenerate one.
+      {:scry_engine_inmemory, path: "../scry_engine_inmemory"},
+      {:scry_engine_ets, path: "../scry_engine_ets"},
+      {:scry_engine_exqlite, path: "../scry_engine_exqlite"},
 
       # === CODE QUALITY & STATIC ANALYSIS ===
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
@@ -106,15 +113,15 @@ defmodule ScryTestEngineTimeSeries.MixProject do
   end
 
   defp description do
-    "A static, in-memory implementation of scry_core's ScryCore.EngineBehaviour, exercised " <>
-      "through scry_time_series's merged grammar -- for testing the composition/execution " <>
-      "pipeline of a real kind end to end without a real external data source."
+    "Shared test/benchmark fixtures for scry_time_series: one seed dataset, servable through " <>
+      "three real Scry.Core.EngineBehaviour backends (in-memory, ETS, SQLite) via " <>
+      "Scry.Test.TimeSeries.Conn, plus mix scry.query/scry.iex/scry.bench for exercising them."
   end
 
   defp package do
     [
       licenses: ["MIT"],
-      links: %{"GitHub" => "https://github.com/joetjen/scry_test_engine_time_series"},
+      links: %{"GitHub" => "https://github.com/joetjen/scry_test_time_series"},
       files: ~w(lib .formatter.exs mix.exs README.md CHANGELOG.md LICENSE)
     ]
   end
@@ -122,7 +129,7 @@ defmodule ScryTestEngineTimeSeries.MixProject do
   defp docs do
     [
       main: "readme",
-      source_url: "https://github.com/joetjen/scry_test_engine_time_series",
+      source_url: "https://github.com/joetjen/scry_test_time_series",
       source_ref: "v#{@version}",
       extras: extras()
     ]

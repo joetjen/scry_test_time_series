@@ -4,10 +4,10 @@ defmodule Mix.Tasks.Scry.IexTest do
   line at the primary prompt is a no-op, a blank line mid-buffer forces
   a stuck (never-going-to-parse) query through and shows the real
   error instead of hanging forever, the prompt returns to normal
-  afterward for the next query, it parses through `ScryTimeSeries.
-  parse/1` and executes through `ScryTimeSeries.Executor.run/5` (the
+  afterward for the next query, it parses through `Scry.TimeSeries.
+  parse/1` and executes through `Scry.TimeSeries.Executor.run/5` (the
   merged grammar, `LAST` actually filtering rows included), not plain
-  `ScryCore.parse/1`/`ScryCore.Executor.run/4`, and the `iex -S mix
+  `Scry.Core.parse/1`/`Scry.Core.Executor.run/4`, and the `iex -S mix
   scry.iex` startup hint shows
   under plain `mix test` (no real `iex` session here either). `ExUnit.
   CaptureIO.capture_io/2`'s own `input` argument feeds simulated stdin
@@ -86,5 +86,20 @@ defmodule Mix.Tasks.Scry.IexTest do
     output = capture_io("", fn -> Mix.Tasks.Scry.Iex.run([]) end)
 
     assert output =~ "iex -S mix scry.iex"
+  end
+
+  test "--backend ets serves the same seed data as the default in_memory backend" do
+    output =
+      capture_io(~s(SELECT cpu_usage WHERE host = "web-1" { value }\n), fn ->
+        Mix.Tasks.Scry.Iex.run(["--backend", "ets"])
+      end)
+
+    assert output =~ "45.2"
+  end
+
+  test "an unknown --backend is a clear usage error, before the prompt ever starts" do
+    assert_raise Mix.Error, ~r/unknown --backend bogus/, fn ->
+      capture_io(fn -> Mix.Tasks.Scry.Iex.run(["--backend", "bogus"]) end)
+    end
   end
 end

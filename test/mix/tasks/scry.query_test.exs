@@ -3,21 +3,22 @@ defmodule Mix.Tasks.Scry.QueryTest do
   `mix scry.query` -- both ways of supplying a query (an argument, a
   `--file`), both usage errors (neither given, both given), a parse
   error's own formatting (`Ichor.Error.format/1`, not a raw struct
-  dump), and that it parses through `ScryTimeSeries.parse/1` and
-  executes through `ScryTimeSeries.Executor.run/5` (the merged
-  grammar, `LAST` actually filtering rows included), not plain
-  `ScryCore.parse/1`/`ScryCore.Executor.run/4`. The range form (`LAST
-  <from> TO <to> OF <field>`), not the duration form, is what gets
-  exercised here -- deterministic regardless of the real system clock,
-  unlike a duration query against the seed data's own fixed `2026-01-01`
-  timestamps.
+  dump), that it parses through `Scry.TimeSeries.parse/1` and executes
+  through `Scry.TimeSeries.Executor.run/5` (the merged grammar, `LAST`
+  actually filtering rows included), not plain `Scry.Core.parse/1`/
+  `Scry.Core.Executor.run/4`, and `--backend` picking a different
+  `Scry.Test.TimeSeries.Conn` constructor (defaulting to `in_memory`)
+  without changing the answer. The range form (`LAST <from> TO <to> OF
+  <field>`), not the duration form, is what gets exercised here --
+  deterministic regardless of the real system clock, unlike a duration
+  query against the seed data's own fixed `2026-01-01` timestamps.
   """
 
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureIO
 
-  test "a query argument, run against Conn.seed/0, prints the resulting rows" do
+  test "a query argument, run against the default in_memory backend, prints the resulting rows" do
     output =
       capture_io(fn ->
         Mix.Tasks.Scry.Query.run([~s(SELECT cpu_usage WHERE host = "web-1" { value })])
@@ -83,6 +84,28 @@ defmodule Mix.Tasks.Scry.QueryTest do
   test "a parse error is formatted via Ichor.Error.format/1, not a raw struct dump" do
     assert_raise Mix.Error, ~r/^scry\.query failed: (?!%Ichor\.Error)/, fn ->
       capture_io(fn -> Mix.Tasks.Scry.Query.run(["NOT A REAL QUERY"]) end)
+    end
+  end
+
+  test "--backend sqlite runs the same seed data, LAST included" do
+    output =
+      capture_io(fn ->
+        Mix.Tasks.Scry.Query.run([
+          "--backend",
+          "sqlite",
+          "SELECT cpu_usage LAST 2026-01-01T00:00:00Z TO 2026-01-01T00:00:00Z OF timestamp WHERE host = \"web-1\" { host, value }"
+        ])
+      end)
+
+    assert output =~ "45.2"
+    refute output =~ "52.1"
+  end
+
+  test "an unknown --backend is a clear usage error" do
+    assert_raise Mix.Error, ~r/unknown --backend bogus/, fn ->
+      capture_io(fn ->
+        Mix.Tasks.Scry.Query.run(["--backend", "bogus", "SELECT cpu_usage { host }"])
+      end)
     end
   end
 end

@@ -1,4 +1,4 @@
-defmodule ScryTestEngineTimeSeries.Seed do
+defmodule Scry.Test.TimeSeries.Seed do
   @moduledoc """
   A reasonably large, realistic dataset across two metric sources --
   `cpu_usage`/`http_requests` -- sharing a `host`/`region` tag
@@ -7,9 +7,10 @@ defmodule ScryTestEngineTimeSeries.Seed do
   key: not a literal reference, but a real dimension two different
   sources can be correlated or compared across (`GROUP BY host`
   spanning both, say), not just a handful of unrelated rows.
-  `ScryTestEngineTimeSeries.Conn.seed/0` is the intended entry point;
-  this module exists on its own so the raw data is independently
-  reusable without needing a whole `Conn` for it.
+  `Scry.Test.TimeSeries.Conn`'s own `in_memory/1`, `ets/1`, and
+  `sqlite/1` all load this same dataset by default; this module exists
+  on its own so the raw data is independently reusable without needing
+  a whole `Conn` for it.
 
   Not randomly generated and not trying to be exhaustive -- a fixed,
   hand-authored dataset (3 hosts × 3 timestamps each, per metric)
@@ -20,19 +21,19 @@ defmodule ScryTestEngineTimeSeries.Seed do
   Timestamps are real `DateTime.t()` values (`~U[...]` sigils), five
   minutes apart, not real "current" times -- this is static fixture
   data, not a live feed. **Real values, not raw ISO 8601 strings, on
-  purpose:** `ScryTimeSeries.Executor`'s own `LAST <duration> OF
+  purpose:** `Scry.TimeSeries.Executor`'s own `LAST <duration> OF
   <field>` / `LAST <from> TO <to> OF <field>` (lang_spec.md §8.2)
   compares a row's own timestamp field against a real `DateTime.t()`
   threshold it generates -- a raw, unparsed string there would silently
   make `LAST` filter *nothing* rather than the rows it should
-  (`ScryTimeSeries.Executor`'s own moduledoc has the full mechanics;
+  (`Scry.TimeSeries.Executor`'s own moduledoc has the full mechanics;
   confirmed empirically there, not assumed). A real backend's own
   driver would already hand back a typed value for a genuinely
   timestamp-typed column -- this fixture matches that, the same way any
   other properly-typed source's row data would.
   """
 
-  alias ScryCore.EngineBehaviour
+  alias Scry.Core.EngineBehaviour
 
   @cpu_usage [
     %{
@@ -157,7 +158,7 @@ defmodule ScryTestEngineTimeSeries.Seed do
     }
   ]
 
-  @doc "The full seed dataset, in `ScryTestEngineTimeSeries.Conn.data()`'s own `%{source_path => rows}` shape."
+  @doc "The full seed dataset, in `Scry.Test.TimeSeries.Conn.data()`'s own `%{source_path => rows}` shape."
   @spec data() :: %{optional([String.t()]) => [EngineBehaviour.row()]}
   def data do
     %{
@@ -177,4 +178,19 @@ defmodule ScryTestEngineTimeSeries.Seed do
   """
   @spec http_requests() :: [EngineBehaviour.row()]
   def http_requests, do: @http_requests
+
+  @doc """
+  Deliberately empty -- unlike `scry_test_core`'s own relational
+  seed data, neither table here has a single field unique per row
+  (`host`/`region` repeat across every timestamp; `Scry.Engine.ETS.
+  Conn`'s own key design is single-field-only, and a compound
+  `{host, timestamp}` key isn't representable through it yet). `Scry.
+  Test.TimeSeries.Conn.ets/1` passes this straight through to `Scry.
+  Engine.ETS.Conn.new/2`'s own `keys:` option, so `Scry.Engine.ETS`'s
+  own `fetch/3` always takes its full-scan fallback against this
+  dataset -- a real, honest finding about this design's current
+  single-field-key scope, not an oversight.
+  """
+  @spec keys() :: [{[String.t()], String.t()}]
+  def keys, do: []
 end

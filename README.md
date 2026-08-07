@@ -1,90 +1,101 @@
-# scry_test_engine_time_series
+# scry_test_time_series
 
-A static, in-memory implementation of
-[`scry_core`](https://github.com/joetjen/scry_core)'s
-`ScryCore.EngineBehaviour` — for testing the composition/execution
-pipeline (grammar → `ScryTimeSeries.Actions` → `%ScryCore.Query{}` →
-`ScryTimeSeries.Executor`/`ScryCore.Executor`) end to end, through
-[`scry_time_series`](https://github.com/joetjen/scry_time_series)'s
-own merged grammar, without any real external data source. Not for
-production use.
+Shared test/benchmark fixtures for
+[`scry_time_series`](https://github.com/joetjen/scry_time_series):
+one seed dataset (`Scry.Test.TimeSeries.Seed`), servable through three
+real `Scry.Core.EngineBehaviour` backends via `Scry.Test.TimeSeries.Conn`:
 
-Named `scry_test_engine_time_series`, matching
-`scry_test_engine_core`'s own naming convention
-(`scry_test_engine_<kind>`) — the future `scry_time_series` package
-this README's own predecessor anticipated before it existed.
+- `Conn.in_memory/1` → [`scry_engine_inmemory`](https://github.com/joetjen/scry_engine_inmemory)'s `Scry.Engine.InMemory` (no pushdown at all)
+- `Conn.ets/1` → [`scry_engine_ets`](https://github.com/joetjen/scry_engine_ets)'s `Scry.Engine.ETS` (no keys declared for this dataset -- see below)
+- `Conn.sqlite/1` → `Scry.Test.TimeSeries.SqliteEngine`, a thin `DateTime`-decoding wrapper around [`scry_engine_exqlite`](https://github.com/joetjen/scry_engine_exqlite)'s `Scry.Engine.Exqlite`
 
-Source: <https://github.com/joetjen/scry_test_engine_time_series>.
-Specs live in the separate
-[`scry`](https://github.com/joetjen/scry) repository; the behaviour
-this implements lives in
+Plus `mix scry.query`/`mix scry.iex`/`mix scry.bench` for exercising
+them. Not for production use.
+
+Named `scry_test_time_series`, not `scry_engine_..._<driver>`, to keep
+this class of package visually distinct from a real adapter at a
+glance -- the naming convention is `scry_test_<kind>`; mirrors
+[`scry_test_core`](https://github.com/joetjen/scry_test_core)'s own
+identical shape, built for a real kind instead of core's degenerate
+one.
+
+`Scry.Core.EngineBehaviour.fetch/2,3` never sees `LAST` at all -- it's
+`Scry.TimeSeries.Executor.run/5` (not `Scry.Core.Executor.run/4` used
+directly) that lowers `LAST` into an ordinary predicate before any
+engine's own `fetch/2` is ever called, so `LAST` genuinely filters
+rows through every one of these three engines, the same way it would
+through any real adapter's own `fetch/2`. See `Scry.TimeSeries.Executor`'s
+own moduledoc for the full mechanics -- including a real data-typing
+requirement (a source's own timestamp field needs to already be a real
+`DateTime`/`NaiveDateTime`, not a raw string) that `Scry.Test.
+TimeSeries.Seed` follows, and that `Scry.Test.TimeSeries.SqliteEngine`
+exists specifically to preserve across SQLite's own lack of a native
+timestamp type.
+
+Source: <https://github.com/joetjen/scry_test_time_series>. Specs live
+in the separate [`scry`](https://github.com/joetjen/scry) repository;
+the behaviour every backend implements lives in
 [`scry_core`](https://github.com/joetjen/scry_core); the grammar
 fragment this exercises lives in
 [`scry_time_series`](https://github.com/joetjen/scry_time_series).
 
-`ScryCore.EngineBehaviour.fetch/2` never sees `LAST` at all -- it's
-`ScryTimeSeries.Executor.run/5` (not `ScryCore.Executor.run/4` used
-directly) that lowers `LAST` into an ordinary predicate before this
-engine's own `fetch/2` is ever called, so `LAST` genuinely filters
-rows through this engine, the same way it would through any real
-adapter's own `fetch/2`. See `ScryTimeSeries.Executor`'s own moduledoc
-for the full mechanics -- including a real data-typing requirement
-(a source's own timestamp field needs to already be a real
-`DateTime`/`NaiveDateTime`, not a raw string) that this package's own
-`Seed` module now follows.
-
 ## Usage
 
 ```elixir
-conn =
-  ScryTestEngineTimeSeries.Conn.new(%{
+{engine, conn} =
+  Scry.Test.TimeSeries.Conn.in_memory(%{
     ["metrics"] => [%{"value" => 42, "timestamp" => ~U[2026-01-01 00:00:00Z]}]
   })
 
-{:ok, query} = ScryTimeSeries.parse(~s(SELECT metrics LAST 5m OF timestamp { value }))
+{:ok, query} = Scry.TimeSeries.parse(~s(SELECT metrics LAST 5m OF timestamp { value }))
 
 {:ok, cursor} =
-  ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn, %{}, ~U[2026-01-01 00:02:00Z])
+  Scry.TimeSeries.Executor.run(query, engine, conn, %{}, ~U[2026-01-01 00:02:00Z])
 
-rows = ScryCore.Cursor.to_list(cursor)
+rows = Scry.Core.Cursor.to_list(cursor)
 # rows == [%{"value" => 42}]
 ```
 
-`ScryTimeSeries.Executor.run/5` returns a lazy `ScryCore.Cursor.t()`
-now, not a materialized list -- see `scry_core`'s own `ScryCore.Cursor`
+Swap `in_memory/1` for `ets/1` or `sqlite/1` above to run the exact
+same query against a different backend -- no other code changes.
+`Scry.TimeSeries.Executor.run/5` returns a lazy `Scry.Core.Cursor.t()`,
+not a materialized list -- see `scry_core`'s own `Scry.Core.Cursor`
 moduledoc for the full pull-based API.
 
 ### Prefilled seed data
 
-`Conn.seed/0` gives you a realistic dataset -- two metric sources,
-`cpu_usage`/`http_requests`, sharing a real `host`/`region` dimension
-across both -- instead of an empty connection, for exploring or
-testing without hand-authoring your own fixture rows first.
-`ScryTestEngineTimeSeries.Seed`'s own moduledoc documents the exact
-shape.
+Every `Conn` constructor defaults to `Scry.Test.TimeSeries.Seed`'s own
+realistic dataset -- two metric sources, `cpu_usage`/`http_requests`,
+sharing a real `host`/`region` dimension across both -- instead of an
+empty connection, for exploring or testing without hand-authoring your
+own fixture rows first. `Scry.Test.TimeSeries.Seed`'s own moduledoc
+documents the exact shape.
 
 ```elixir
-conn = ScryTestEngineTimeSeries.Conn.seed()
+{engine, conn} = Scry.Test.TimeSeries.Conn.in_memory()
 
 {:ok, query} =
-  ScryTimeSeries.parse("SELECT http_requests GROUP BY host { host, avg_ms: avg(duration_ms) }")
+  Scry.TimeSeries.parse("SELECT http_requests GROUP BY host { host, avg_ms: avg(duration_ms) }")
 
-{:ok, cursor} = ScryTimeSeries.Executor.run(query, ScryTestEngineTimeSeries, conn)
-rows = ScryCore.Cursor.to_list(cursor)
+{:ok, cursor} = Scry.TimeSeries.Executor.run(query, engine, conn)
+rows = Scry.Core.Cursor.to_list(cursor)
 ```
 
 ### `mix scry.query` -- try a query from the command line
 
-Runs a query against `Conn.seed/0`'s own dataset (through
-`ScryTimeSeries.parse/1`/`ScryTimeSeries.Executor.run/5`, the merged
-grammar -- `LAST` parses *and* actually filters rows) and prints the
-resulting rows, without writing any Elixir code first:
+Runs a query against the picked backend's own prefilled seed dataset
+(through `Scry.TimeSeries.parse/1`/`Scry.TimeSeries.Executor.run/5`,
+the merged grammar -- `LAST` parses *and* actually filters rows) and
+prints the resulting rows, without writing any Elixir code first:
 
 ```console
 $ mix scry.query 'SELECT cpu_usage WHERE host = "web-1" { value }'
 $ mix scry.query --file path/to/query.scry
+$ mix scry.query --backend sqlite 'SELECT cpu_usage LAST 5m OF timestamp { host, value }'
 ```
 
+`--backend` picks `in_memory` (the default), `ets`, or `sqlite` --
+same seed data either way, only *how* the answer is produced changes.
 `mix help scry.query` has the full usage.
 
 ### `mix scry.iex` -- an interactive, `iex`-like query prompt
@@ -100,7 +111,8 @@ scry>
 
 A query only runs once it parses -- pressing Enter mid-query keeps the
 prompt open (`...>`) for the next line, rather than erroring
-immediately. Ctrl+D exits.
+immediately. Ctrl+D exits. `--backend` works the same way it does for
+`mix scry.query`, for the whole session.
 
 For Up/Down arrow-key history (recalling and re-running a previous
 query), run it as `iex -S mix scry.iex` instead -- plain `mix scry.iex`
@@ -108,34 +120,38 @@ prints a reminder of this at startup. `mix help scry.iex` has the full
 usage, including why (OTP's own interactive-shell line editing, not
 something this task implements itself).
 
-### `mix scry.bench` -- benchmark `ScryTimeSeries.Executor`'s real speed and memory
+### `mix scry.bench` -- benchmark `Scry.TimeSeries.Executor`'s real speed and memory
 
 Generates a real SQLite database and reports real timing and memory
-numbers for `ScryTimeSeries.Executor.run/5` against `LAST 5m OF
+numbers for `Scry.TimeSeries.Executor.run/5` against `LAST 5m OF
 timestamp` actually filtering rows, a flat aggregate over the whole
-table, and a low-cardinality `GROUP BY host` -- the sibling of
-`scry_test_engine_core`'s own `mix scry.bench`, adapted to this
-package's own time-series shape. For each query: rows actually scanned
-vs. rows returned, duration (avg/min/median/max/stddev across several
-timed iterations, plus total), throughput (rows/sec, µs/row), and
-memory (an *immediate* delta and a *settled* delta after an explicit
-GC), plus a summary table across every query at the end:
+table, and a low-cardinality `GROUP BY host` -- served through `Scry.
+Test.TimeSeries.SqliteEngine` (a `DateTime`-decoding wrapper around the
+real `Scry.Engine.Exqlite` package: real `fetch/3` pushdown, batched
+fetching, a connection opened once and reused across every query). For
+each query: rows returned, duration (avg/min/median/max/stddev across
+several timed iterations, plus total), and memory (an *immediate*
+delta and a *settled* delta after an explicit GC), plus a summary
+table across every query at the end:
 
 ```console
 $ mix scry.bench
 $ mix scry.bench --rows 1000000
 $ mix scry.bench --rows 1000000 --iterations 10
+$ mix scry.bench --compare-ets
 ```
 
-`mix help scry.bench` has the full usage, including exactly what each
-reported number means.
+`--compare-ets` additionally generates a comparably-sized `Scry.Engine.
+ETS` dataset and runs every query against it too, side by side with the
+SQLite numbers -- off by default. `mix help scry.bench` has the full
+usage, including exactly what each reported number means.
 
 ## Installation
 
 ```elixir
 def deps do
   [
-    {:scry_test_engine_time_series, "~> 0.1.0", only: :test}
+    {:scry_test_time_series, "~> 0.1.0", only: :test}
   ]
 end
 ```
@@ -145,7 +161,7 @@ end
 Documentation is generated with [ExDoc](https://github.com/elixir-lang/ex_doc):
 
 - Released versions are published to [HexDocs](https://hexdocs.pm) once the
-  package ships, at <https://hexdocs.pm/scry_test_engine_time_series>.
+  package ships, at <https://hexdocs.pm/scry_test_time_series>.
 - Latest `main` is built and deployed automatically by
   [`.github/workflows/docs.yml`](.github/workflows/docs.yml) to
-  [GitHub Pages](https://joetjen.github.io/scry_test_engine_time_series/) on every push to `main`.
+  [GitHub Pages](https://joetjen.github.io/scry_test_time_series/) on every push to `main`.

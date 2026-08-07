@@ -2,16 +2,16 @@ defmodule Mix.Tasks.Scry.Query do
   @shortdoc "Runs a Scry query against this package's own seed data"
 
   @moduledoc """
-  Runs a query against `ScryTestEngineTimeSeries.Conn.seed/0`'s own
-  prefilled dataset (`cpu_usage`/`http_requests`) and prints the
-  resulting rows -- for trying the query language out, or spot-
-  checking a specific query's own behavior, without writing any Elixir
-  code first. Parses through `ScryTimeSeries.parse/1` and executes
-  through `ScryTimeSeries.Executor.run/5` (not `ScryCore.parse/1`/
-  `ScryCore.Executor.run/4` directly) -- so `LAST <duration> OF <field>`
-  / `LAST <from> TO <to> OF <field>` both parse *and* actually filter
-  rows, the same as they would through this package's own `fetch/2`.
-  The duration form's own trailing window is computed against the real
+  Runs a query against `Scry.Test.TimeSeries.Conn`'s own prefilled
+  dataset (`cpu_usage`/`http_requests`) and prints the resulting rows
+  -- for trying the query language out, or spot-checking a specific
+  query's own behavior, without writing any Elixir code first. Parses
+  through `Scry.TimeSeries.parse/1` and executes through `Scry.
+  TimeSeries.Executor.run/5` (not `Scry.Core.parse/1`/`Scry.Core.
+  Executor.run/4` directly) -- so `LAST <duration> OF <field>` / `LAST
+  <from> TO <to> OF <field>` both parse *and* actually filter rows,
+  the same as they would through a real adapter's own `fetch/2`. The
+  duration form's own trailing window is computed against the real
   current time (`DateTime.utc_now()`, `run/5`'s own default) -- the
   seed data's own timestamps are fixed to `2026-01-01`, so a duration
   query run here will come back empty unless the system clock happens
@@ -21,6 +21,7 @@ defmodule Mix.Tasks.Scry.Query do
       $ mix scry.query "SELECT cpu_usage WHERE host = \\"web-1\\" { value }"
       $ mix scry.query "SELECT cpu_usage LAST 2026-01-01T00:00:00Z TO 2026-01-01T00:10:00Z OF timestamp { value }"
       $ mix scry.query --file path/to/query.scry
+      $ mix scry.query --backend sqlite "SELECT cpu_usage LAST 5m OF timestamp { host, value }"
 
   Exactly one of a query-text argument or `--file` is required; giving
   both, or neither, is a usage error. Several positional arguments
@@ -29,28 +30,42 @@ defmodule Mix.Tasks.Scry.Query do
   reliable habit (`{`/`}` and other punctuation can confuse some
   shells when left unquoted), but this covers the simple case too.
 
-  Always runs against `Conn.seed/0` -- there's no flag for supplying
-  different data here; write a short `.exs` script (`Conn.new/1` +
-  `ScryTimeSeries.Executor.run/5`, this package's own `README.md` has
-  the shape) for anything needing a different dataset.
+  `--backend` picks which `Scry.Test.TimeSeries.Conn` constructor
+  serves the query -- `in_memory` (the default, `Scry.Engine.
+  InMemory`, no pushdown), `ets` (`Scry.Engine.ETS` -- no keys declared
+  for this dataset, so also a full scan in practice), or `sqlite`
+  (`Scry.Test.TimeSeries.SqliteEngine`, a decoding wrapper around
+  `Scry.Engine.Exqlite` -- real SQL pushdown for translatable
+  predicates, `LAST`'s own `DateTime` comparison still correct
+  regardless). All three share the exact same seed data (`Scry.Test.
+  TimeSeries.Seed`), so the same query returns the same rows
+  regardless of which one is picked.
+
+  Always runs against the picked backend's own default seed data --
+  there's no flag for supplying different data here; write a short
+  `.exs` script (`Scry.Test.TimeSeries.Conn.in_memory/1` + `Scry.
+  TimeSeries.Executor.run/5`, this package's own `README.md` has the
+  shape) for anything needing a different dataset.
   """
 
   use Mix.Task
+
+  @backends %{
+    "in_memory" => &Scry.Test.TimeSeries.Conn.in_memory/0,
+    "ets" => &Scry.Test.TimeSeries.Conn.ets/0,
+    "sqlite" => &Scry.Test.TimeSeries.Conn.sqlite/0
+  }
 
   @impl Mix.Task
   def run(argv) do
     Mix.Task.run("app.start")
 
-    {switches, args} = OptionParser.parse!(argv, strict: [file: :string])
+    {switches, args} = OptionParser.parse!(argv, strict: [file: :string, backend: :string])
 
     with {:ok, source} <- fetch_query_source(switches, args),
-         {:ok, query} <- ScryTimeSeries.parse(source),
-         {:ok, cursor} <-
-           ScryTimeSeries.Executor.run(
-             query,
-             ScryTestEngineTimeSeries,
-             ScryTestEngineTimeSeries.Conn.seed()
-           ),
+         {:ok, {engine, conn}} <- fetch_backend(switches),
+         {:ok, query} <- Scry.TimeSeries.parse(source),
+         {:ok, cursor} <- Scry.TimeSeries.Executor.run(query, engine, conn),
          {:ok, rows} <- materialize(cursor) do
       IO.inspect(rows, pretty: true, limit: :infinity)
     else
@@ -58,14 +73,23 @@ defmodule Mix.Tasks.Scry.Query do
     end
   end
 
-  # `ScryTimeSeries.Executor.run/5` returns a lazy `ScryCore.Cursor.t()`
+  defp fetch_backend(switches) do
+    name = switches[:backend] || "in_memory"
+
+    case Map.fetch(@backends, name) do
+      {:ok, constructor} -> {:ok, constructor.()}
+      :error -> {:error, "unknown --backend #{name} (expected in_memory, ets, or sqlite)"}
+    end
+  end
+
+  # `Scry.TimeSeries.Executor.run/5` returns a lazy `Scry.Core.Cursor.t()`
   # now -- this task always wants the full result set, and a lazily-
-  # raised `ScryCore.Executor.QueryError` needs to fold back into the
+  # raised `Scry.Core.Executor.QueryError` needs to fold back into the
   # same `{:error, reason}` shape for one shared error-formatting path.
   defp materialize(cursor) do
-    {:ok, ScryCore.Cursor.to_list(cursor)}
+    {:ok, Scry.Core.Cursor.to_list(cursor)}
   rescue
-    e in ScryCore.Executor.QueryError -> {:error, e.reason}
+    e in Scry.Core.Executor.QueryError -> {:error, e.reason}
   end
 
   defp fetch_query_source(switches, args) do
