@@ -122,29 +122,44 @@ something this task implements itself).
 
 ### `mix scry.bench` -- benchmark `Scry.TimeSeries.Executor`'s real speed and memory
 
-Generates a real SQLite database and reports real timing and memory
-numbers for `Scry.TimeSeries.Executor.run/5` against `LAST 5m OF
-timestamp` actually filtering rows, a flat aggregate over the whole
-table, and a low-cardinality `GROUP BY host` -- served through `Scry.
-Test.TimeSeries.SqliteEngine` (a `DateTime`-decoding wrapper around the
-real `Scry.Engine.Exqlite` package: real `fetch/3` pushdown, batched
-fetching, a connection opened once and reused across every query). For
-each query: rows returned, duration (avg/min/median/max/stddev across
-several timed iterations, plus total), and memory (an *immediate*
-delta and a *settled* delta after an explicit GC), plus a summary
-table across every query at the end:
+Generates a real SQLite database and runs `LAST 5m OF timestamp`
+actually filtering rows, a flat aggregate over the whole table, and a
+low-cardinality `GROUP BY host` three ways side by side: `raw sql`
+(the equivalent query issued directly against the connection via
+`Exqlite.Sqlite3`, bypassing Scry entirely -- the baseline), `sqlite`
+(the same query as Scry query text, through `Scry.TimeSeries.
+Executor.run/5` and `Scry.Test.TimeSeries.SqliteEngine`, a `DateTime`-
+decoding wrapper around the real `Scry.Engine.Exqlite` package -- real
+`fetch/3` pushdown included -- answers "what does going through Scry
+actually cost"), and, with `--compare-ets`, `ets` (the same query again
+against a comparably-sized `Scry.Engine.ETS` dataset). For each
+query/backend: rows returned, duration (avg/min/median/max/stddev
+across several timed iterations, plus total), and memory (an
+*immediate* delta and a *settled* delta after an explicit GC):
 
 ```console
 $ mix scry.bench
 $ mix scry.bench --rows 1000000
 $ mix scry.bench --rows 1000000 --iterations 10
 $ mix scry.bench --compare-ets
+$ mix scry.bench --yes
 ```
 
+At the default scale this can take several minutes and uses real
+CPU/memory/disk, so the task asks for confirmation before doing any of
+that work; `--yes` (or `-y`) skips the prompt for scripted use. Once
+confirmed, it never goes silent: database generation prints its own
+progress in place as rows are written, and every benchmarked query
+prints a line as each warmup/timed run starts and finishes. Results
+print as a boxed summary table, followed by a "Scry overhead" table
+converting the raw `raw sql` vs. `sqlite` durations into a plain
+"N.NNx" reading per query -- and, with `--compare-ets`, a second
+comparison table for `sqlite` vs. `ets`.
+
 `--compare-ets` additionally generates a comparably-sized `Scry.Engine.
-ETS` dataset and runs every query against it too, side by side with the
-SQLite numbers -- off by default. `mix help scry.bench` has the full
-usage, including exactly what each reported number means.
+ETS` dataset and runs every query against it too -- off by default.
+`mix help scry.bench` has the full usage, including exactly what each
+reported number means.
 
 ## Installation
 
