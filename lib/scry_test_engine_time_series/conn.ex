@@ -9,7 +9,17 @@ defmodule ScryTestEngineTimeSeries.Conn do
   `Conn` anyway, matching the connection/config struct every real
   adapter exposes (impl_spec.md §2), so test code and a real adapter's
   own tests read the same way.
+
+  `new/1` starts from whatever you hand it (empty by default); `seed/0`
+  starts from `ScryTestEngineTimeSeries.Seed`'s own realistic dataset
+  (two metric sources sharing a real `host`/`region` dimension) instead
+  -- for exploring or testing without every caller having to
+  hand-author its own fixture rows. Both return an ordinary `t()`;
+  `seed/0` is not a different kind of connection, just a different
+  starting dataset.
   """
+
+  alias ScryTestEngineTimeSeries.Seed
 
   @typedoc "Keyed by source path (e.g. `[\"metrics\"]`), matching `ScryCore.Query.source`."
   @type data :: %{optional([String.t()]) => [ScryCore.EngineBehaviour.row()]}
@@ -18,7 +28,15 @@ defmodule ScryTestEngineTimeSeries.Conn do
 
   defstruct data: %{}
 
-  @doc "Builds a `Conn` from a plain `%{source_path => rows}` map."
+  @doc "Builds a `Conn` from a plain `%{source_path => rows}` map -- empty by default."
   @spec new(data()) :: t()
   def new(data \\ %{}) when is_map(data), do: %__MODULE__{data: data}
+
+  @doc """
+  Builds a `Conn` prefilled with `ScryTestEngineTimeSeries.Seed`'s own
+  dataset -- `cpu_usage`/`http_requests`, sharing a real `host`/
+  `region` dimension across both (see that module's own moduledoc).
+  """
+  @spec seed() :: t()
+  def seed, do: new(Seed.data())
 end

@@ -42,6 +42,24 @@ conn =
 # rows == [%{"value" => 42}]
 ```
 
+### Prefilled seed data
+
+`Conn.seed/0` gives you a realistic dataset -- two metric sources,
+`cpu_usage`/`http_requests`, sharing a real `host`/`region` dimension
+across both -- instead of an empty connection, for exploring or
+testing without hand-authoring your own fixture rows first.
+`ScryTestEngineTimeSeries.Seed`'s own moduledoc documents the exact
+shape.
+
+```elixir
+conn = ScryTestEngineTimeSeries.Conn.seed()
+
+{:ok, query} =
+  ScryTimeSeries.parse("SELECT http_requests GROUP BY host { host, avg_ms: avg(duration_ms) }")
+
+{:ok, rows} = ScryCore.Executor.run(query, ScryTestEngineTimeSeries, conn)
+```
+
 ## Installation
 
 ```elixir
