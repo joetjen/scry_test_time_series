@@ -108,24 +108,27 @@ prints a reminder of this at startup. `mix help scry.iex` has the full
 usage, including why (OTP's own interactive-shell line editing, not
 something this task implements itself).
 
-### `mix scry.bench` -- measure `ScryTimeSeries.Executor`'s real memory behavior
+### `mix scry.bench` -- benchmark `ScryTimeSeries.Executor`'s real speed and memory
 
-Generates a real SQLite database and reports the actual process-memory
-delta `ScryTimeSeries.Executor.run/5` incurs for `LAST 5m OF timestamp`
-actually filtering rows, a flat aggregate over the whole table, and a
-low-cardinality `GROUP BY host` -- the sibling of `scry_test_engine_
-core`'s own `mix scry.bench`, adapted to this package's own time-series
-shape:
+Generates a real SQLite database and reports real timing and memory
+numbers for `ScryTimeSeries.Executor.run/5` against `LAST 5m OF
+timestamp` actually filtering rows, a flat aggregate over the whole
+table, and a low-cardinality `GROUP BY host` -- the sibling of
+`scry_test_engine_core`'s own `mix scry.bench`, adapted to this
+package's own time-series shape. For each query: rows actually scanned
+vs. rows returned, duration (avg/min/median/max/stddev across several
+timed iterations, plus total), throughput (rows/sec, µs/row), and
+memory (an *immediate* delta and a *settled* delta after an explicit
+GC), plus a summary table across every query at the end:
 
 ```console
 $ mix scry.bench
 $ mix scry.bench --rows 1000000
+$ mix scry.bench --rows 1000000 --iterations 10
 ```
 
-`mix help scry.bench` has the full usage, including how to read the
-two numbers each measurement reports (an *immediate* delta, and a
-*settled* delta after an explicit GC -- the one that actually answers
-"did this retain the whole source in memory").
+`mix help scry.bench` has the full usage, including exactly what each
+reported number means.
 
 ## Installation
 
