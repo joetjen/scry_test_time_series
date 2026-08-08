@@ -87,10 +87,19 @@ defmodule Mix.Tasks.Scry.Query do
   # raised `Scry.Core.Executor.QueryError` needs to fold back into the
   # same `{:error, reason}` shape for one shared error-formatting path.
   defp materialize(cursor) do
-    {:ok, Scry.Core.Cursor.to_list(cursor)}
+    {:ok, cursor |> Scry.Core.Cursor.to_list() |> Enum.map(&to_plain_row/1)}
   rescue
     e in Scry.Core.Executor.QueryError -> {:error, e.reason}
   end
+
+  # The `sqlite` backend's own direct pushdown path returns `Scry.
+  # Core.Row` values now (real, measured cost avoided for a caller
+  # that doesn't need every field of every row -- `Scry.Engine.
+  # Exqlite`'s own CHANGELOG.md has the full reasoning) -- converted
+  # back to an ordinary map here so this task always prints a
+  # human-readable result regardless of `--backend`.
+  defp to_plain_row(%Scry.Core.Row{} = row), do: Scry.Core.Row.to_map(row)
+  defp to_plain_row(row), do: row
 
   defp fetch_query_source(switches, args) do
     case {switches[:file], args} do

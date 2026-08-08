@@ -26,12 +26,15 @@ defmodule Scry.Test.TimeSeries.ParityTest do
 
   use ExUnit.Case, async: true
 
-  alias Scry.Core.Cursor
+  alias Scry.Core.{Cursor, Row}
   alias Scry.Test.TimeSeries.Conn
 
   @now ~U[2026-01-01 00:12:00Z]
 
-  defp materialize({:ok, cursor}), do: {:ok, Cursor.to_list(cursor)}
+  defp materialize({:ok, cursor}), do: {:ok, cursor |> Cursor.to_list() |> Enum.map(&to_plain/1)}
+
+  defp to_plain(%Row{} = row), do: Row.to_map(row)
+  defp to_plain(row), do: row
 
   defp run(engine, conn, query_text) do
     {:ok, query} = Scry.TimeSeries.parse(query_text)

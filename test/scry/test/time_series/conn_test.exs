@@ -20,7 +20,7 @@ defmodule Scry.Test.TimeSeries.ConnTest do
 
   use ExUnit.Case, async: true
 
-  alias Scry.Core.Cursor
+  alias Scry.Core.{Cursor, Row}
   alias Scry.Test.TimeSeries.Conn
 
   @now ~U[2026-01-01 00:15:00Z]
@@ -31,8 +31,11 @@ defmodule Scry.Test.TimeSeries.ConnTest do
     %{"region" => "eu", "value" => 5, "timestamp" => DateTime.add(@now, -60, :second)}
   ]
 
-  defp materialize({:ok, cursor}), do: {:ok, Cursor.to_list(cursor)}
+  defp materialize({:ok, cursor}), do: {:ok, cursor |> Cursor.to_list() |> Enum.map(&to_plain/1)}
   defp materialize({:error, _} = err), do: err
+
+  defp to_plain(%Row{} = row), do: Row.to_map(row)
+  defp to_plain(row), do: row
 
   for {constructor, label} <- [
         in_memory: "Scry.Engine.InMemory",
