@@ -7,7 +7,7 @@ real `Scry.Core.EngineBehaviour` backends via `Scry.Test.TimeSeries.Conn`:
 
 - `Conn.in_memory/1` → [`scry_engine_inmemory`](https://github.com/joetjen/scry_engine_inmemory)'s `Scry.Engine.InMemory` (no pushdown at all)
 - `Conn.ets/1` → [`scry_engine_ets`](https://github.com/joetjen/scry_engine_ets)'s `Scry.Engine.ETS` (no keys declared for this dataset -- see below)
-- `Conn.sqlite/1` → `Scry.Test.TimeSeries.SqliteEngine`, a thin `DateTime`-decoding wrapper around [`scry_engine_exqlite`](https://github.com/joetjen/scry_engine_exqlite)'s `Scry.Engine.Exqlite`
+- `Conn.sqlite/1` → plain [`scry_engine_exqlite`](https://github.com/joetjen/scry_engine_exqlite)'s `Scry.Engine.Exqlite`, over a `timestamp` column seeded as a Unix epoch (microseconds) integer
 
 Plus `mix scry.query`/`mix scry.iex`/`mix scry.bench` for exercising
 them. Not for production use.
@@ -19,18 +19,19 @@ glance -- the naming convention is `scry_test_<kind>`; mirrors
 identical shape, built for a real kind instead of core's degenerate
 one.
 
-`Scry.Core.EngineBehaviour.fetch/2,3` never sees `LAST` at all -- it's
+`Scry.Core.EngineBehaviour.execute/3` never sees `LAST` at all -- it's
 `Scry.TimeSeries.Executor.run/5` (not `Scry.Core.Executor.run/4` used
 directly) that lowers `LAST` into an ordinary predicate before any
-engine's own `fetch/2` is ever called, so `LAST` genuinely filters
+engine's own `execute/3` is ever called, so `LAST` genuinely filters
 rows through every one of these three engines, the same way it would
-through any real adapter's own `fetch/2`. See `Scry.TimeSeries.Executor`'s
+through any real adapter's own `execute/3`. See `Scry.TimeSeries.Executor`'s
 own moduledoc for the full mechanics -- including a real data-typing
 requirement (a source's own timestamp field needs to already be a real
 `DateTime`/`NaiveDateTime`, not a raw string) that `Scry.Test.
-TimeSeries.Seed` follows, and that `Scry.Test.TimeSeries.SqliteEngine`
-exists specifically to preserve across SQLite's own lack of a native
-timestamp type.
+TimeSeries.Seed` follows, and that `Conn.sqlite/1`'s own epoch-integer
+seeding, paired with `Scry.Engine.Exqlite.WhereTranslator`'s matching
+`DateTime`-literal encoding, exists specifically to preserve across
+SQLite's own lack of a native timestamp type.
 
 Source: <https://github.com/joetjen/scry_test_time_series>. Specs live
 in the separate [`scry`](https://github.com/joetjen/scry) repository;
@@ -128,10 +129,10 @@ low-cardinality `GROUP BY host` three ways side by side: `raw sql`
 (the equivalent query issued directly against the connection via
 `Exqlite.Sqlite3`, bypassing Scry entirely -- the baseline), `sqlite`
 (the same query as Scry query text, through `Scry.TimeSeries.
-Executor.run/5` and `Scry.Test.TimeSeries.SqliteEngine`, a `DateTime`-
-decoding wrapper around the real `Scry.Engine.Exqlite` package -- real
-`fetch/3` pushdown included -- answers "what does going through Scry
-actually cost"), and, with `--compare-ets`, `ets` (the same query again
+Executor.run/5` and plain `Scry.Engine.Exqlite` -- real `execute/3` SQL
+compilation, including the `LAST`-lowered `DateTime` comparison,
+included -- answers "what does going through Scry actually cost"),
+and, with `--compare-ets`, `ets` (the same query again
 against a comparably-sized `Scry.Engine.ETS` dataset). For each
 query/backend: rows returned, duration (avg/min/median/max/stddev
 across several timed iterations, plus total), and memory (an

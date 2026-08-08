@@ -187,7 +187,7 @@ defmodule Scry.Test.TimeSeries.Seed do
   `{host, timestamp}` key isn't representable through it yet). `Scry.
   Test.TimeSeries.Conn.ets/1` passes this straight through to `Scry.
   Engine.ETS.Conn.new/2`'s own `keys:` option, so `Scry.Engine.ETS`'s
-  own `fetch/3` always takes its full-scan fallback against this
+  own `execute/3` always takes its full-scan fallback against this
   dataset -- a real, honest finding about this design's current
   single-field-key scope, not an oversight.
   """

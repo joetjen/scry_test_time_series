@@ -10,10 +10,12 @@ defmodule Scry.Test.TimeSeries.ConnTest do
   absence not changing execution for a query that doesn't use it, and
   the unknown-source error path. Run against every backend via `for`,
   proving `LAST`'s own `DateTime` comparison genuinely works through
-  all three -- including `sqlite`, whose own `Scry.Test.TimeSeries.
-  SqliteEngine` wrapper exists specifically to make that true. Cross-
-  backend agreement on a single query is `parity_test.exs`'s own job,
-  not this file's.
+  all three -- including `sqlite`, whose own `timestamp` column is
+  seeded as a Unix epoch integer specifically so `Scry.Engine.Exqlite.
+  WhereTranslator`'s own `DateTime` literal encoding pushes the
+  comparison down natively, no decoding wrapper needed. Cross-backend
+  agreement on a single query is `parity_test.exs`'s own job, not this
+  file's.
   """
 
   use ExUnit.Case, async: true
@@ -35,7 +37,7 @@ defmodule Scry.Test.TimeSeries.ConnTest do
   for {constructor, label} <- [
         in_memory: "Scry.Engine.InMemory",
         ets: "Scry.Engine.ETS",
-        sqlite: "Scry.Test.TimeSeries.SqliteEngine"
+        sqlite: "Scry.Engine.Exqlite"
       ] do
     describe "#{constructor}/1 (#{label})" do
       setup do
@@ -115,14 +117,14 @@ defmodule Scry.Test.TimeSeries.ConnTest do
         assert via_ts_executor == via_core_executor
       end
 
-      test "fetch/2 surfaces an unknown source as an error instead of raising", %{
+      test "execute/3 surfaces an unknown source as an error instead of raising", %{
         engine: engine,
         conn: conn
       } do
         assert {:ok, query} =
                  Scry.TimeSeries.parse(~s(SELECT nonexistent LAST 5m OF timestamp { value }))
 
-        assert {:error, {:no_such_source, ["nonexistent"]}} =
+        assert {:error, {:query_error, _detail}} =
                  Scry.TimeSeries.Executor.run(query, engine, conn) |> materialize()
       end
     end

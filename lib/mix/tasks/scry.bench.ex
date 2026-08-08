@@ -11,12 +11,11 @@ defmodule Mix.Tasks.Scry.Bench do
       entirely. The baseline: however fast SQLite itself can answer
       this, with none of Scry's own parsing/execution overhead.
     * **`sqlite`** -- the same query, as Scry query text, through
-      `Scry.TimeSeries.Executor.run/5` and `Scry.Test.TimeSeries.
-      SqliteEngine` (a `DateTime`-decoding wrapper around the real
-      `Scry.Engine.Exqlite` package: real `fetch/3` pushdown, batched
-      `multi_step/3` fetching, a connection opened once and reused
-      across every query) -- answers "how much does going through Scry
-      actually cost, on top of the same database".
+      `Scry.TimeSeries.Executor.run/5` and plain `Scry.Engine.Exqlite`
+      (real `execute/3` SQL compilation, batched `multi_step/3`
+      fetching, a connection opened once and reused across every
+      query) -- answers "how much does going through Scry actually
+      cost, on top of the same database".
     * **`ets`** (only with `--compare-ets`) -- the same query again,
       against a comparably-sized `Scry.Engine.ETS` dataset instead.
 
@@ -44,15 +43,16 @@ defmodule Mix.Tasks.Scry.Bench do
   `--compare-ets` additionally generates a comparably-sized `Scry.
   Engine.ETS` dataset (the same rows, loaded into a real ETS table
   during the same generation pass -- storing `timestamp` as a real
-  `DateTime.t()` natively, no decoding wrapper needed the way SQLite's
-  own TEXT storage does) and runs every query against it too. Off by
-  default, same reasoning as `scry_test_core`'s own identical flag: it
-  roughly doubles both generation time and peak memory, and this
-  dataset has no field unique per row (`Scry.Test.TimeSeries.Seed.
-  keys/0`'s own moduledoc has the reasoning), so `Scry.Engine.ETS`'s
-  own `fetch/3` never actually gets to push anything down here either
-  way -- this comparison is about ETS-native term storage vs. SQLite
-  for the same queries, not about a key-lookup win.
+  `DateTime.t()` natively, whereas SQLite's own copy stores it as its
+  own Unix epoch (microseconds) integer, matching `Scry.Engine.Exqlite.
+  WhereTranslator`'s own `DateTime` literal encoding) and runs every
+  query against it too. Off by default, same reasoning as `scry_test_core`'s
+  own identical flag: it roughly doubles both generation time and peak
+  memory, and this dataset has no field unique per row (`Scry.Test.
+  TimeSeries.Seed.keys/0`'s own moduledoc has the reasoning), so `Scry.
+  Engine.ETS`'s own `execute/3` never actually gets to push anything
+  down here either way -- this comparison is about ETS-native term
+  storage vs. SQLite for the same queries, not about a key-lookup win.
 
   `Scry.Test.TimeSeries.Conn.in_memory/1` is deliberately never part of
   this comparison at benchmark scale, same reasoning as `scry_test_core`'s
@@ -170,12 +170,13 @@ defmodule Mix.Tasks.Scry.Bench do
               "Scry.TimeSeries.Executor.run/5 (or raw SQL, for the \"raw sql\" backend)"
           )
 
-          last_threshold = now |> DateTime.add(-300, :second) |> DateTime.to_iso8601()
+          last_threshold =
+            now |> DateTime.add(-300, :second) |> DateTime.to_unix(:microsecond)
 
           queries = [
             {"LAST 5m", "LAST 5m OF timestamp (a real, non-adversarial trailing-window filter)",
              "SELECT metrics LAST 5m OF timestamp { host, value }",
-             "SELECT host, value FROM metrics WHERE timestamp >= '#{last_threshold}'"},
+             "SELECT host, value FROM metrics WHERE timestamp >= #{last_threshold}"},
             {"avg(value), no GROUP BY",
              "no LIMIT, flat avg(value) over the whole table (O(1) groups)",
              "SELECT metrics { a: avg(value) }", "SELECT AVG(value) FROM metrics"},
@@ -188,7 +189,7 @@ defmodule Mix.Tasks.Scry.Bench do
           backends =
             [
               {"raw sql", :raw, sqlite_conn.db},
-              {"sqlite", :scry, {Scry.Test.TimeSeries.SqliteEngine, sqlite_conn}}
+              {"sqlite", :scry, {Scry.Engine.Exqlite, sqlite_conn}}
             ] ++
               if(compare_ets?, do: [{"ets", :scry, {Scry.Engine.ETS, ets_conn}}], else: [])
 
@@ -476,9 +477,22 @@ defmodule Mix.Tasks.Scry.Bench do
     {:ok, sqlite_conn} = Scry.Engine.Exqlite.Conn.open(db_path)
     db = sqlite_conn.db
 
+    # `timestamp` is `INTEGER` (Unix epoch, microseconds), not `TEXT` --
+    # matching `Scry.Engine.Exqlite.WhereTranslator`'s own `DateTime`
+    # literal encoding exactly, so `LAST`'s own lowered predicate
+    # genuinely pushes down instead of declining outright (its own
+    # moduledoc has the full reasoning). Every column is genuinely
+    # always populated below, so `NOT NULL` states that real guarantee
+    # -- required for `Scry.Engine.Exqlite`'s own `execute/3` to push a
+    # `WHERE`/aggregate down at all.
     :ok =
       Exqlite.Sqlite3.execute(db, """
-      CREATE TABLE metrics (id INTEGER PRIMARY KEY, host TEXT, timestamp TEXT, value REAL)
+      CREATE TABLE metrics (
+        id INTEGER PRIMARY KEY,
+        host TEXT NOT NULL,
+        timestamp INTEGER NOT NULL,
+        value REAL NOT NULL
+      )
       """)
 
     ets_conn = if compare_ets?, do: Scry.Engine.ETS.Conn.new(%{}, keys: [])
@@ -508,7 +522,7 @@ defmodule Mix.Tasks.Scry.Bench do
             Exqlite.Sqlite3.bind(stmt, [
               row["id"],
               row["host"],
-              DateTime.to_iso8601(row["timestamp"]),
+              DateTime.to_unix(row["timestamp"], :microsecond),
               row["value"]
             ])
 

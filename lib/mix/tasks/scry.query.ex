@@ -10,7 +10,7 @@ defmodule Mix.Tasks.Scry.Query do
   TimeSeries.Executor.run/5` (not `Scry.Core.parse/1`/`Scry.Core.
   Executor.run/4` directly) -- so `LAST <duration> OF <field>` / `LAST
   <from> TO <to> OF <field>` both parse *and* actually filter rows,
-  the same as they would through a real adapter's own `fetch/2`. The
+  the same as they would through a real adapter's own `execute/3`. The
   duration form's own trailing window is computed against the real
   current time (`DateTime.utc_now()`, `run/5`'s own default) -- the
   seed data's own timestamps are fixed to `2026-01-01`, so a duration
@@ -34,12 +34,12 @@ defmodule Mix.Tasks.Scry.Query do
   serves the query -- `in_memory` (the default, `Scry.Engine.
   InMemory`, no pushdown), `ets` (`Scry.Engine.ETS` -- no keys declared
   for this dataset, so also a full scan in practice), or `sqlite`
-  (`Scry.Test.TimeSeries.SqliteEngine`, a decoding wrapper around
-  `Scry.Engine.Exqlite` -- real SQL pushdown for translatable
-  predicates, `LAST`'s own `DateTime` comparison still correct
-  regardless). All three share the exact same seed data (`Scry.Test.
-  TimeSeries.Seed`), so the same query returns the same rows
-  regardless of which one is picked.
+  (plain `Scry.Engine.Exqlite` -- real SQL pushdown for translatable
+  predicates, `LAST`'s own `DateTime` comparison pushed down too, bound
+  as its own Unix epoch integer -- `Scry.Engine.Exqlite.WhereTranslator`'s
+  own moduledoc has the full reasoning). All three share the exact same
+  seed data (`Scry.Test.TimeSeries.Seed`), so the same query returns
+  the same rows regardless of which one is picked.
 
   Always runs against the picked backend's own default seed data --
   there's no flag for supplying different data here; write a short
