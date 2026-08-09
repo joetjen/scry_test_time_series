@@ -115,7 +115,8 @@ defmodule Scry.Test.TimeSeries.MixProject do
   defp description do
     "Shared test/benchmark fixtures for scry_time_series: one seed dataset, servable through " <>
       "three real Scry.Core.EngineBehaviour backends (in-memory, ETS, SQLite) via " <>
-      "Scry.Test.TimeSeries.Conn, plus mix scry.query/scry.iex/scry.bench for exercising them."
+      "Scry.Test.TimeSeries.Conn, plus scry_core's own mix scry.query/scry.iex (configured " <>
+      "here) and this package's own mix scry.bench for exercising them."
   end
 
   defp package do

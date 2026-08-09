@@ -1,23 +1,27 @@
 defmodule Mix.Tasks.Scry.IexTest do
   @moduledoc """
-  `mix scry.iex` -- a query only runs once it parses, a leading blank
-  line at the primary prompt is a no-op, a blank line mid-buffer forces
-  a stuck (never-going-to-parse) query through and shows the real
-  error instead of hanging forever, the prompt returns to normal
-  afterward for the next query, it parses through `Scry.TimeSeries.
-  parse/1` and executes through `Scry.TimeSeries.Executor.run/5` (the
-  merged grammar, `LAST` actually filtering rows included), not plain
-  `Scry.Core.parse/1`/`Scry.Core.Executor.run/4`, and the `iex -S mix
-  scry.iex` startup hint shows
-  under plain `mix test` (no real `iex` session here either). `ExUnit.
-  CaptureIO.capture_io/2`'s own `input` argument feeds simulated stdin
-  -- `IO.gets/1` sees it exactly as if it were typed, `:eof` once it's
-  exhausted. What this suite can't reach at all: real Up/Down arrow-key
-  history recall, which needs a genuine pty and OTP's own interactive-
-  shell group leader attached to it -- verified separately, by hand,
-  against a real pty (not here; `ExUnit.CaptureIO` redirects through a
-  `StringIO`, not a tty, so there's no group leader for it to attach to
-  regardless of what's fed as input).
+  `Mix.Tasks.Scry.Iex` now lives in `scry_core` (a generic, config-
+  driven task any project depending on `scry_core` gets for free) --
+  this suite exercises it through this package's own `config/
+  config.exs`, which points `Scry.Core.QueryTool` at `Scry.TimeSeries.
+  parse/1` and `Scry.TimeSeries.Executor.run/5` (not the default `Scry.
+  Core`/`Scry.Core.Executor` pair) and registers `Scry.Test.TimeSeries.
+  Conn`'s three constructors as named backends. Covers: a query only
+  runs once it parses, a leading blank line at the primary prompt is a
+  no-op, a blank line mid-buffer forces a stuck (never-going-to-parse)
+  query through and shows the real error instead of hanging forever,
+  the prompt returns to normal afterward for the next query, `LAST`
+  actually filters rows through the configured executor, and the `iex
+  -S mix scry.iex` startup hint shows under plain `mix test` (no real
+  `iex` session here either). `ExUnit.CaptureIO.capture_io/2`'s own
+  `input` argument feeds simulated stdin -- `IO.gets/1` sees it exactly
+  as if it were typed, `:eof` once it's exhausted. What this suite
+  can't reach at all: real Up/Down arrow-key history recall, which
+  needs a genuine pty and OTP's own interactive-shell group leader
+  attached to it -- verified separately, by hand, against a real pty
+  (not here; `ExUnit.CaptureIO` redirects through a `StringIO`, not a
+  tty, so there's no group leader for it to attach to regardless of
+  what's fed as input).
   """
 
   use ExUnit.Case, async: false

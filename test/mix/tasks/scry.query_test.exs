@@ -1,12 +1,20 @@
 defmodule Mix.Tasks.Scry.QueryTest do
   @moduledoc """
-  `mix scry.query` -- both ways of supplying a query (an argument, a
-  `--file`), both usage errors (neither given, both given), a parse
-  error's own formatting (`Ichor.Error.format/1`, not a raw struct
-  dump), that it parses through `Scry.TimeSeries.parse/1` and executes
-  through `Scry.TimeSeries.Executor.run/5` (the merged grammar, `LAST`
-  actually filtering rows included), not plain `Scry.Core.parse/1`/
-  `Scry.Core.Executor.run/4`, and `--backend` picking a different
+  `Mix.Tasks.Scry.Query` now lives in `scry_core` (a generic, config-
+  driven task any project depending on `scry_core` gets for free) --
+  this suite exercises it through this package's own `config/
+  config.exs`, which points `Scry.Core.QueryTool` at `Scry.TimeSeries.
+  parse/1` and `Scry.TimeSeries.Executor.run/5` (not the default `Scry.
+  Core`/`Scry.Core.Executor` pair) and registers `Scry.Test.TimeSeries.
+  Conn`'s three constructors as named backends -- doubling as the
+  end-to-end proof that a kind package with its own execution semantics
+  (not just its own grammar) genuinely works through the generic
+  design, not just a kind exercising `scry_core`'s own degenerate case
+  the way `scry_test_core` does. Covers both ways of supplying a query
+  (an argument, a `--file`), both usage errors (neither given, both
+  given), a parse error's own formatting (`Ichor.Error.format/1`, not a
+  raw struct dump), that `LAST` actually filters rows (not just parses)
+  through the configured executor, and `--backend` picking a different
   `Scry.Test.TimeSeries.Conn` constructor (defaulting to `in_memory`)
   without changing the answer. The range form (`LAST <from> TO <to> OF
   <field>`), not the duration form, is what gets exercised here --

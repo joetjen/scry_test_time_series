@@ -9,8 +9,10 @@ real `Scry.Core.EngineBehaviour` backends via `Scry.Test.TimeSeries.Conn`:
 - `Conn.ets/1` → [`scry_engine_ets`](https://github.com/joetjen/scry_engine_ets)'s `Scry.Engine.ETS` (no keys declared for this dataset -- see below)
 - `Conn.sqlite/1` → plain [`scry_engine_exqlite`](https://github.com/joetjen/scry_engine_exqlite)'s `Scry.Engine.Exqlite`, over a `timestamp` column seeded as a Unix epoch (microseconds) integer
 
-Plus `mix scry.query`/`mix scry.iex`/`mix scry.bench` for exercising
-them. Not for production use.
+Plus `scry_core`'s own `mix scry.query`/`mix scry.iex` (configured
+here to use `Scry.TimeSeries`'s own grammar/executor and the three
+constructors above) and this package's own `mix scry.bench`, for
+exercising them. Not for production use.
 
 Named `scry_test_time_series`, not `scry_engine_..._<driver>`, to keep
 this class of package visually distinct from a real adapter at a
@@ -82,24 +84,24 @@ documents the exact shape.
 rows = Scry.Core.Cursor.to_list(cursor)
 ```
 
-### `mix scry.query` -- try a query from the command line
+### `mix scry.query`/`mix scry.iex` -- try a query from the command line
 
-Runs a query against the picked backend's own prefilled seed dataset
-(through `Scry.TimeSeries.parse/1`/`Scry.TimeSeries.Executor.run/5`,
-the merged grammar -- `LAST` parses *and* actually filters rows) and
-prints the resulting rows, without writing any Elixir code first:
+Both tasks live in `scry_core` itself now (a generic, config-driven
+pair any project depending on `scry_core` gets for free -- see that
+package's own README/`Scry.Core.QueryTool` moduledoc for the full
+config shape). This package's own `config/config.exs` points them at
+`Scry.TimeSeries.parse/1`/`Scry.TimeSeries.Executor.run/5` (not the
+default `Scry.Core`/`Scry.Core.Executor` pair -- `LAST` means nothing
+to the default executor) and registers its own three `Scry.Test.
+TimeSeries.Conn` constructors as named backends, so from inside this
+repo both tasks work exactly as before the move -- same names, same
+flags, same output, `LAST` parsing *and* actually filtering rows:
 
 ```console
 $ mix scry.query 'SELECT cpu_usage WHERE host = "web-1" { value }'
 $ mix scry.query --file path/to/query.scry
 $ mix scry.query --backend sqlite 'SELECT cpu_usage LAST 5m OF timestamp { host, value }'
 ```
-
-`--backend` picks `in_memory` (the default), `ets`, or `sqlite` --
-same seed data either way, only *how* the answer is produced changes.
-`mix help scry.query` has the full usage.
-
-### `mix scry.iex` -- an interactive, `iex`-like query prompt
 
 ```console
 $ mix scry.iex
@@ -110,16 +112,14 @@ scry> SELECT cpu_usage
 scry>
 ```
 
-A query only runs once it parses -- pressing Enter mid-query keeps the
-prompt open (`...>`) for the next line, rather than erroring
-immediately. Ctrl+D exits. `--backend` works the same way it does for
-`mix scry.query`, for the whole session.
-
-For Up/Down arrow-key history (recalling and re-running a previous
-query), run it as `iex -S mix scry.iex` instead -- plain `mix scry.iex`
-prints a reminder of this at startup. `mix help scry.iex` has the full
-usage, including why (OTP's own interactive-shell line editing, not
-something this task implements itself).
+`--backend` picks `in_memory` (the default), `ets`, or `sqlite` --
+same seed data either way, only *how* the answer is produced changes.
+For `mix scry.iex`: a query only runs once it parses -- pressing Enter
+mid-query keeps the prompt open (`...>`) for the next line, rather
+than erroring immediately; Ctrl+D exits; for Up/Down arrow-key history
+(recalling and re-running a previous query), run it as `iex -S mix
+scry.iex` instead -- plain `mix scry.iex` prints a reminder of this at
+startup. `mix help scry.query`/`mix help scry.iex` have the full usage.
 
 ### `mix scry.bench` -- benchmark `Scry.TimeSeries.Executor`'s real speed and memory
 
