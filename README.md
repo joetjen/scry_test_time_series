@@ -35,9 +35,8 @@ seeding, paired with `Scry.Engine.Exqlite.WhereTranslator`'s matching
 `DateTime`-literal encoding, exists specifically to preserve across
 SQLite's own lack of a native timestamp type.
 
-Source: <https://github.com/joetjen/scry_test_time_series>. Specs live
-in the separate [`scry`](https://github.com/joetjen/scry) repository;
-the behaviour every backend implements lives in
+Source: <https://github.com/joetjen/scry_test_time_series>. The
+behaviour every backend implements lives in
 [`scry_core`](https://github.com/joetjen/scry_core); the grammar
 fragment this exercises lives in
 [`scry_time_series`](https://github.com/joetjen/scry_time_series).

@@ -55,7 +55,7 @@ defmodule Scry.Test.TimeSeries.MixProject do
       # test-only: this package parses query text through the merged
       # core+time-series grammar via Scry.TimeSeries.parse/1 and drives
       # Scry.TimeSeries.Executor.run/5 directly. Switch both to `~> x.y`
-      # Hex requirements once published (impl_spec.md's own
+      # Hex requirements once published (this repo's own
       # dependency-versions convention).
       {:scry_core, path: "../scry_core"},
       {:scry_time_series, path: "../scry_time_series"},

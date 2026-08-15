@@ -22,7 +22,7 @@ defmodule Scry.Test.TimeSeries.Seed do
   minutes apart, not real "current" times -- this is static fixture
   data, not a live feed. **Real values, not raw ISO 8601 strings, on
   purpose:** `Scry.TimeSeries.Executor`'s own `LAST <duration> OF
-  <field>` / `LAST <from> TO <to> OF <field>` (lang_spec.md §8.2)
+  <field>` / `LAST <from> TO <to> OF <field>`
   compares a row's own timestamp field against a real `DateTime.t()`
   threshold it generates -- a raw, unparsed string there would silently
   make `LAST` filter *nothing* rather than the rows it should
